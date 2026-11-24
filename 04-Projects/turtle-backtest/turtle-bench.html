@@ -1,0 +1,456 @@
+<title>海龟回测台</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+/* Layout: control rail (params) on the left, results column on the right; stacks on phones */
+:root {
+  --bg: #F3F5F7; --surface: #FFFFFF; --ink: #142031; --muted: #5A6777; --line: #DCE2E9;
+  --accent: #0B7A6B; --accent-soft: #E1F1EE; --bh: #8A94A3; --up: #1A8F4E; --down: #C2413A; --chan: #B9851A;
+  --f-display: "Space Grotesk", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --f-body: "IBM Plex Sans", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0F151C; --surface: #16202A; --ink: #E6ECF2; --muted: #95A2B0; --line: #263342;
+  --accent: #3CC2AC; --accent-soft: #143430; --bh: #7F8A99; --up: #4CC37E; --down: #F0736B; --chan: #E0B04A; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0F151C; --surface: #16202A; --ink: #E6ECF2; --muted: #95A2B0; --line: #263342;
+  --accent: #3CC2AC; --accent-soft: #143430; --bh: #7F8A99; --up: #4CC37E; --down: #F0736B; --chan: #E0B04A; color-scheme: dark }
+
+body { background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 14px; line-height: 1.5; }
+.wrap { max-width: 1200px; margin: 0 auto; padding-block: 28px 56px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; margin-bottom: 20px; }
+h1 { font-family: var(--f-display); font-size: 28px; margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+h1 small { font-family: var(--f-mono); font-size: 13px; font-weight: 400; color: var(--muted); margin-left: 8px; }
+h2 { font-family: var(--f-display); font-size: 16px; margin: 0; text-wrap: balance; }
+.sub { color: var(--muted); margin: 4px 0 0; max-width: 62ch; }
+.grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+.stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 600; }
+
+/* data source */
+.drop { border: 1.5px dashed var(--line); border-radius: 8px; padding: 14px; text-align: center; color: var(--muted); cursor: pointer; transition: border-color .15s, background .15s; }
+.drop.over, .drop:hover { border-color: var(--accent); background: var(--accent-soft); }
+.drop strong { color: var(--ink); }
+.pill { display: inline-flex; align-items: center; gap: 6px; font-family: var(--f-mono); font-size: 12px; padding: 3px 9px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); }
+.pill.warn { background: color-mix(in srgb, var(--chan) 16%, transparent); color: var(--chan); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+button { font: inherit; font-size: 13px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 7px; padding: 6px 11px; cursor: pointer; }
+button:hover { border-color: var(--accent); color: var(--accent); }
+button.on { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* params */
+.params { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+.f { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.f label { font-size: 12px; color: var(--muted); }
+.f input[type=number] { font-family: var(--f-mono); font-size: 13px; width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+.f input:focus { border-color: var(--accent); outline: none; }
+.check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; grid-column: 1 / -1; }
+.check input { margin-top: 3px; accent-color: var(--accent); }
+.check span small { display: block; color: var(--muted); font-size: 12px; }
+.hint { font-size: 12px; color: var(--muted); margin: 0; }
+
+/* KPIs */
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+@media (max-width: 640px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.kpi { background: var(--surface); padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.kpi .v { font-family: var(--f-mono); font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kpi .d { font-size: 12px; color: var(--muted); font-family: var(--f-mono); }
+.pos { color: var(--up); } .neg { color: var(--down); }
+
+/* charts */
+.chead { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+.cbox { position: relative; height: 300px; }
+.cbox.sm { height: 150px; }
+@media (max-width: 640px) { .cbox { height: 240px; } }
+
+/* tables */
+.tscroll { overflow-x: auto; max-height: 360px; overflow-y: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+th { text-align: left; font-weight: 600; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; position: sticky; top: 0; background: var(--surface); }
+th, td { padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td.n { font-family: var(--f-mono); font-variant-numeric: tabular-nums; text-align: right; }
+th.n { text-align: right; }
+.tabs { display: flex; gap: 6px; }
+.fix { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+.fix b { color: var(--ink); font-weight: 600; }
+.err { color: var(--down); font-size: 12px; margin: 0; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>海龟回测台 <small>55D 突破 · 20D 离场 · 2N 止损</small></h1>
+      <p class="sub">和 Python 修正版同一套规则：开盘价算仓位、现金不足部分成交、入场当日也检查止损。改参数立刻重算。</p>
+    </div>
+    <span id="srcPill" class="pill warn">模拟示例数据</span>
+  </header>
+
+  <div class="grid">
+    <!-- control rail -->
+    <div class="stack">
+      <section class="panel stack" aria-labelledby="hData">
+        <h2 id="hData">数据</h2>
+        <label class="drop" id="drop" for="file">
+          <strong>拖入 CSV</strong> 或点击选择<br>
+          <span style="font-size:12px">Python 导出的 <code>QQQ_ohlc.csv</code>，或 Yahoo 下载的 CSV</span>
+        </label>
+        <input type="file" id="file" accept=".csv,text/csv" hidden>
+        <div class="row">
+          <button id="btnSample" type="button">重新载入示例数据</button>
+        </div>
+        <p class="hint" id="dataInfo"></p>
+        <p class="err" id="dataErr" hidden></p>
+      </section>
+
+      <section class="panel stack" aria-labelledby="hParams">
+        <div class="chead" style="margin:0">
+          <h2 id="hParams">参数</h2>
+          <div class="tabs" role="group" aria-label="预设">
+            <button type="button" id="pOrig" class="on">原版 1%</button>
+            <button type="button" id="pQuarter">4单位 0.25%</button>
+          </div>
+        </div>
+        <div class="params" id="params">
+          <div class="f"><label for="capital">初始本金 $</label><input type="number" id="capital" value="10000" min="100" step="100"></div>
+          <div class="f"><label for="fee">单边费率 %</label><input type="number" id="fee" value="0.1" min="0" step="0.05"></div>
+          <div class="f"><label for="entry">突破入场 日</label><input type="number" id="entry" value="55" min="2" step="1"></div>
+          <div class="f"><label for="exit">跌破离场 日</label><input type="number" id="exit" value="20" min="2" step="1"></div>
+          <div class="f"><label for="atr">ATR 窗口 日</label><input type="number" id="atr" value="20" min="2" step="1"></div>
+          <div class="f"><label for="risk">每单位风险 %</label><input type="number" id="risk" value="1" min="0.05" step="0.05"></div>
+          <div class="f"><label for="units">最多单位</label><input type="number" id="units" value="4" min="1" max="10" step="1"></div>
+          <div class="f"><label for="step">加仓间距 N</label><input type="number" id="step" value="0.5" min="0.1" step="0.1"></div>
+          <div class="f"><label for="stopn">止损 N</label><input type="number" id="stopn" value="2" min="0.5" step="0.5"></div>
+          <div></div>
+          <label class="check"><input type="checkbox" id="partial" checked><span>现金不足时部分成交<small>关掉 = 原版代码行为（买不起就跳过）</small></span></label>
+          <label class="check"><input type="checkbox" id="sameday" checked><span>入场/加仓当日检查止损<small>保守假设：最低价在买入之后出现</small></span></label>
+        </div>
+      </section>
+
+      <section class="panel stack" aria-labelledby="hFix">
+        <h2 id="hFix">修了什么</h2>
+        <ul class="fix">
+          <li><b>现金约束</b>：1% 风险 ÷ N，低波动标的 1 单位就占大半本金，原版加仓几乎全失败。</li>
+          <li><b>未来函数</b>：原版用当日收盘价算仓位，现在用开盘价。</li>
+          <li><b>入场当日止损</b>：原版买入当天不检查止损，结果偏乐观。</li>
+        </ul>
+      </section>
+    </div>
+
+    <!-- results -->
+    <div class="stack">
+      <div class="kpis" id="kpis"></div>
+
+      <section class="panel">
+        <div class="chead">
+          <h2>资金曲线</h2>
+          <div class="row">
+            <div class="legend"><span><i style="background:var(--accent)"></i>海龟策略</span><span><i style="background:var(--bh)"></i>买入持有</span></div>
+            <button type="button" id="logBtn">对数刻度</button>
+          </div>
+        </div>
+        <div class="cbox"><canvas id="cEq" aria-label="资金曲线图"></canvas></div>
+      </section>
+
+      <section class="panel">
+        <div class="chead"><h2>回撤 %</h2>
+          <div class="legend"><span><i style="background:var(--accent)"></i>海龟策略</span><span><i style="background:var(--bh)"></i>买入持有</span></div>
+        </div>
+        <div class="cbox sm"><canvas id="cDd" aria-label="回撤图"></canvas></div>
+      </section>
+
+      <section class="panel">
+        <div class="chead"><h2>价格 · 唐奇安通道 · 买卖点</h2>
+          <div class="legend"><span><i style="background:var(--ink)"></i>收盘价</span><span><i style="background:var(--chan)"></i>入场/离场通道</span><span><i style="background:var(--up)"></i>买/加仓</span><span><i style="background:var(--down)"></i>卖出</span></div>
+        </div>
+        <div class="cbox"><canvas id="cPx" aria-label="价格与买卖点图"></canvas></div>
+      </section>
+
+      <section class="panel">
+        <div class="chead"><h2 id="tblTitle">完整交易回合</h2>
+          <div class="tabs" role="group" aria-label="表格切换">
+            <button type="button" id="tTrades" class="on">回合</button>
+            <button type="button" id="tLogs">逐笔执行</button>
+          </div>
+        </div>
+        <div class="tscroll"><table id="tbl"></table></div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script id="engine">
+// ===== 回测引擎（与 turtle_backtest.py 同规则）=====
+function computeIndicators(rows, p) {
+  const out = [], tr = [];
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i], pc = i > 0 ? rows[i - 1].c : NaN;
+    tr.push(i > 0 ? Math.max(r.h - r.l, Math.abs(r.h - pc), Math.abs(r.l - pc)) : r.h - r.l);
+    if (i < p.atr - 1 || i < p.entry || i < p.exit) continue;
+    let s = 0; for (let k = i - p.atr + 1; k <= i; k++) s += tr[k];
+    let hi = -Infinity; for (let k = i - p.entry; k < i; k++) hi = Math.max(hi, rows[k].h);
+    let lo = Infinity; for (let k = i - p.exit; k < i; k++) lo = Math.min(lo, rows[k].l);
+    out.push({ ...r, n: s / p.atr, hiE: hi, loX: lo });
+  }
+  return out;
+}
+
+function runBacktest(bars, p) {
+  const fee = p.fee;
+  const s = { cash: p.capital, shares: 0, units: 0, last: 0, stop: 0, en: 0, basis: 0, ed: null };
+  const curve = [], logs = [], trades = [];
+  let cashLimited = 0;
+
+  function buy(d, price, want, label, c) {
+    const maxSh = s.cash / (price * (1 + fee));
+    let sh = want;
+    if (want > maxSh) { cashLimited++; if (!p.partial) return false; sh = maxSh; }
+    if (!(sh > 1e-6)) return false;
+    const cost = sh * price * (1 + fee);
+    s.cash -= cost; s.shares += sh; s.basis += cost; s.units++; s.last = price;
+    s.stop = price - p.stopn * s.en;
+    logs.push({ d, act: label, side: "B", price, sh, units: s.units, eq: s.cash + s.shares * c });
+    return true;
+  }
+  function sell(d, price, reason) {
+    const proceeds = s.shares * price * (1 - fee);
+    s.cash += proceeds;
+    const pnl = proceeds - s.basis;
+    trades.push({ ed: s.ed, xd: d, units: s.units, pnl, ret: pnl / s.basis * 100, reason });
+    logs.push({ d, act: "SELL (" + reason + ")", side: "S", price, sh: s.shares, units: s.units, eq: s.cash });
+    Object.assign(s, { shares: 0, units: 0, last: 0, stop: 0, basis: 0, ed: null });
+  }
+
+  for (const b of bars) {
+    const sizing = s.cash + s.shares * b.o;
+    let bought = false;
+    if (s.units > 0) {
+      const trig = Math.max(s.stop, b.loX);
+      if (b.l <= trig) {
+        sell(b.d, Math.min(b.o, trig), s.stop >= b.loX ? "2N止损" : p.exit + "日跌破离场");
+      } else if (s.units < p.units) {
+        const target = s.last + p.step * s.en;
+        if (b.h >= target) bought = buy(b.d, Math.max(b.o, target), sizing * p.risk / b.n, "ADD UNIT #" + (s.units + 1), b.c);
+      }
+    } else if (b.h > b.hiE) {
+      s.en = b.n; s.ed = b.d;
+      bought = buy(b.d, Math.max(b.o, b.hiE), sizing * p.risk / b.n, "BUY UNIT #1 (突破)", b.c);
+    }
+    if (bought && p.sameday && b.l <= s.stop) sell(b.d, s.stop, "当日2N止损");
+    const eq = s.cash + s.shares * b.c;
+    curve.push({ d: b.d, eq, c: b.c, exp: s.shares * b.c / eq });
+  }
+  return { curve, logs, trades, cashLimited };
+}
+
+function stats(res, p) {
+  const c = res.curve, cap = p.capital;
+  const bh = c.map(x => cap * x.c / c[0].c);
+  const years = (Date.parse(c[c.length - 1].d) - Date.parse(c[0].d)) / 864e5 / 365.25;
+  const mdd = a => { let pk = -Infinity, m = 0; for (const v of a) { pk = Math.max(pk, v); m = Math.min(m, (v - pk) / pk); } return m * 100; };
+  const dd = a => { let pk = -Infinity; return a.map(v => { pk = Math.max(pk, v); return (v - pk) / pk * 100; }); };
+  const eq = c.map(x => x.eq);
+  const r = []; for (let i = 1; i < eq.length; i++) r.push(eq[i] / eq[i - 1] - 1);
+  const mean = r.reduce((a, b) => a + b, 0) / r.length;
+  const sd = Math.sqrt(r.reduce((a, b) => a + (b - mean) ** 2, 0) / (r.length - 1));
+  const fe = eq[eq.length - 1], fb = bh[bh.length - 1];
+  const wins = res.trades.filter(t => t.pnl > 0).length;
+  return {
+    bh, eq, ddS: dd(eq), ddB: dd(bh), years,
+    final: fe, total: (fe / cap - 1) * 100, cagr: ((fe / cap) ** (1 / years) - 1) * 100,
+    mdd: mdd(eq), sharpe: sd ? mean / sd * Math.sqrt(252) : 0,
+    bhFinal: fb, bhCagr: ((fb / cap) ** (1 / years) - 1) * 100, bhMdd: mdd(bh),
+    rounds: res.trades.length, win: res.trades.length ? wins / res.trades.length * 100 : 0,
+    exposure: c.reduce((a, x) => a + x.exp, 0) / c.length * 100, cashLimited: res.cashLimited
+  };
+}
+</script>
+
+<script>
+// ===== 数据 =====
+function sampleData() {
+  // 模拟数据：带趋势切换的随机游走（非真实行情）
+  let seed = 20180102;
+  const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
+  const rows = []; let d = new Date(Date.UTC(2018, 0, 2)), c = 150, drift = 0.0009, vol = 0.013, left = 120;
+  while (d < new Date(Date.UTC(2026, 9, 31))) {
+    const wd = d.getUTCDay();
+    if (wd !== 0 && wd !== 6) {
+      if (--left <= 0) { const k = rnd(); drift = k < 0.5 ? 0.0013 : k < 0.75 ? 0.0002 : -0.0014; vol = 0.009 + rnd() * 0.012; left = 50 + Math.floor(rnd() * 160); }
+      const o = c * (1 + gauss() * vol * 0.3);
+      const cl = o * Math.exp(drift + gauss() * vol);
+      const h = Math.max(o, cl) * (1 + Math.abs(gauss()) * vol * 0.45);
+      const l = Math.min(o, cl) * (1 - Math.abs(gauss()) * vol * 0.45);
+      rows.push({ d: d.toISOString().slice(0, 10), o, h, l, c: cl });
+      c = cl;
+    }
+    d = new Date(d.getTime() + 864e5);
+  }
+  return rows;
+}
+
+function parseCSV(text) {
+  const lines = text.replace(/\r/g, "").split("\n").filter(x => x.trim());
+  const head = lines[0].split(",").map(x => x.trim().toLowerCase().replace(/"/g, ""));
+  const idx = k => head.indexOf(k);
+  const iD = head.findIndex(h => h === "date" || h === "datetime" || h === "price"), iO = idx("open"), iH = idx("high"), iL = idx("low"), iC = idx("close"), iA = idx("adj close");
+  if (iD < 0 || iO < 0 || iH < 0 || iL < 0 || iC < 0) throw new Error("找不到 Date/Open/High/Low/Close 列。请用 Python 脚本导出的 CSV。");
+  const map = new Map();
+  for (let i = 1; i < lines.length; i++) {
+    const f = lines[i].split(",").map(x => x.replace(/"/g, "").trim());
+    const d = (f[iD] || "").slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
+    let o = +f[iO], h = +f[iH], l = +f[iL], c = +f[iC];
+    if (![o, h, l, c].every(Number.isFinite) || c <= 0) continue;
+    if (iA >= 0 && Number.isFinite(+f[iA]) && +f[iA] > 0) { const k = +f[iA] / c; o *= k; h *= k; l *= k; c *= k; }
+    map.set(d, { d, o, h, l, c });
+  }
+  const rows = [...map.values()].sort((a, b) => a.d < b.d ? -1 : 1);
+  if (rows.length < 100) throw new Error("有效行太少（" + rows.length + "），至少需要 100 个交易日。");
+  return rows;
+}
+
+// ===== 状态 & UI =====
+const $ = id => document.getElementById(id);
+let RAW = sampleData(), SRC = { name: "模拟示例数据", sample: true }, LOG = false, TABLE = "trades", LAST = null;
+const charts = {};
+const fmt$ = v => "$" + v.toLocaleString("en-US", { maximumFractionDigits: 0 });
+const fmtP = (v, dp = 1) => (v >= 0 ? "+" : "") + v.toFixed(dp) + "%";
+
+function readParams() {
+  const n = id => +$(id).value;
+  return { capital: n("capital"), fee: n("fee") / 100, entry: Math.round(n("entry")), exit: Math.round(n("exit")), atr: Math.round(n("atr")),
+    risk: n("risk") / 100, units: Math.round(n("units")), step: n("step"), stopn: n("stopn"), partial: $("partial").checked, sameday: $("sameday").checked };
+}
+
+function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+
+function run() {
+  const p = readParams();
+  if (!(p.capital > 0 && p.entry > 1 && p.exit > 1 && p.atr > 1 && p.risk > 0 && p.units >= 1)) return;
+  const bars = computeIndicators(RAW, p);
+  if (bars.length < 30) { $("dataErr").hidden = false; $("dataErr").textContent = "窗口太长，数据不够。"; return; }
+  const res = runBacktest(bars, p), st = stats(res, p);
+  LAST = { bars, res, st, p };
+  $("srcPill").textContent = SRC.name;
+  $("srcPill").className = "pill" + (SRC.sample ? " warn" : "");
+  $("dataInfo").textContent = `${RAW[0].d} → ${RAW[RAW.length - 1].d} · ${RAW.length} 个交易日（回测从 ${bars[0].d} 开始）`;
+  renderKPIs(st, p);
+  renderCharts();
+  renderTable();
+}
+
+function renderKPIs(st, p) {
+  const k = (lab, v, d, cls = "") => `<div class="kpi"><span class="label">${lab}</span><span class="v ${cls}">${v}</span><span class="d">${d}</span></div>`;
+  const limitCls = st.cashLimited > 0 ? "neg" : "";
+  $("kpis").innerHTML =
+    k("策略期末净值", fmt$(st.final), "总收益 " + fmtP(st.total), st.total >= 0 ? "pos" : "neg") +
+    k("策略年化", fmtP(st.cagr, 2), "夏普 " + st.sharpe.toFixed(2), st.cagr >= 0 ? "pos" : "neg") +
+    k("策略最大回撤", st.mdd.toFixed(1) + "%", "平均仓位 " + st.exposure.toFixed(0) + "%", "neg") +
+    k("交易回合", st.rounds, "胜率 " + st.win.toFixed(0) + "%") +
+    k("买入持有净值", fmt$(st.bhFinal), "年化 " + fmtP(st.bhCagr, 2), st.bhCagr >= 0 ? "pos" : "neg") +
+    k("买入持有回撤", st.bhMdd.toFixed(1) + "%", "同期对照", "neg") +
+    k("年化差距", fmtP(st.cagr - st.bhCagr, 2), "策略 − 买入持有", st.cagr - st.bhCagr >= 0 ? "pos" : "neg") +
+    k("现金受限次数", st.cashLimited, p.partial ? "已部分成交" : "已跳过买入", limitCls);
+}
+
+function baseOpts(yFmt) {
+  const ink = css("--muted"), line = css("--line");
+  return {
+    responsive: true, maintainAspectRatio: false, animation: false, normalized: true,
+    interaction: { mode: "index", intersect: false },
+    plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => c.raw == null ? null : `${c.dataset.label}: ${yFmt(c.raw)}` } } },
+    elements: { point: { radius: 0, hitRadius: 4 }, line: { borderWidth: 1.6, tension: 0 } },
+    scales: {
+      x: { ticks: { color: ink, maxTicksLimit: 7, maxRotation: 0, callback: function (v) { return this.getLabelForValue(v).slice(0, 7); } }, grid: { display: false }, border: { color: line } },
+      y: { ticks: { color: ink, callback: v => yFmt(v) }, grid: { color: line }, border: { display: false } }
+    }
+  };
+}
+function mk(id, cfg) { if (charts[id]) charts[id].destroy(); charts[id] = new Chart($(id), cfg); }
+
+function renderCharts() {
+  if (!LAST || !window.Chart) return;
+  const { res, st, bars } = LAST, labels = res.curve.map(x => x.d);
+  const A = css("--accent"), B = css("--bh"), U = css("--up"), D = css("--down"), C = css("--chan"), I = css("--ink");
+  const money = v => "$" + Math.round(v).toLocaleString("en-US");
+
+  const oEq = baseOpts(money); oEq.scales.y.type = LOG ? "logarithmic" : "linear";
+  mk("cEq", { type: "line", data: { labels, datasets: [
+    { label: "海龟策略", data: st.eq, borderColor: A, backgroundColor: A + "22", fill: "origin", borderWidth: 2 },
+    { label: "买入持有", data: st.bh, borderColor: B, borderDash: [5, 4] }] }, options: oEq });
+
+  const oDd = baseOpts(v => v.toFixed(0) + "%"); oDd.scales.y.max = 0;
+  mk("cDd", { type: "line", data: { labels, datasets: [
+    { label: "海龟策略", data: st.ddS, borderColor: A, backgroundColor: A + "30", fill: "origin" },
+    { label: "买入持有", data: st.ddB, borderColor: B }] }, options: oDd });
+
+  const pos = new Map(labels.map((d, i) => [d, i]));
+  const buys = Array(labels.length).fill(null), sells = Array(labels.length).fill(null);
+  for (const l of res.logs) { const i = pos.get(l.d); if (i == null) continue; (l.side === "B" ? buys : sells)[i] = l.price; }
+  const oPx = baseOpts(v => v.toFixed(2));
+  mk("cPx", { type: "line", data: { labels, datasets: [
+    { label: "收盘价", data: bars.map(b => b.c), borderColor: I, borderWidth: 1.2 },
+    { label: "入场通道", data: bars.map(b => b.hiE), borderColor: C, borderWidth: 1, borderDash: [3, 3] },
+    { label: "离场通道", data: bars.map(b => b.loX), borderColor: C, borderWidth: 1, borderDash: [1, 3] },
+    { label: "买/加仓", data: buys, showLine: false, pointStyle: "triangle", pointRadius: 5, pointBackgroundColor: U, pointBorderColor: U },
+    { label: "卖出", data: sells, showLine: false, pointStyle: "triangle", rotation: 180, pointRadius: 5, pointBackgroundColor: D, pointBorderColor: D }] }, options: oPx });
+}
+
+function renderTable() {
+  if (!LAST) return;
+  const { res } = LAST, t = $("tbl");
+  if (TABLE === "trades") {
+    $("tblTitle").textContent = `完整交易回合（${res.trades.length}）`;
+    t.innerHTML = "<thead><tr><th>入场</th><th>离场</th><th class=n>单位</th><th class=n>盈亏 $</th><th class=n>收益 %</th><th>离场原因</th></tr></thead><tbody>" +
+      res.trades.slice().reverse().map(x => `<tr><td>${x.ed}</td><td>${x.xd}</td><td class=n>${x.units}</td><td class="n ${x.pnl >= 0 ? "pos" : "neg"}">${x.pnl.toFixed(2)}</td><td class="n ${x.ret >= 0 ? "pos" : "neg"}">${fmtP(x.ret, 2)}</td><td>${x.reason}</td></tr>`).join("") +
+      (res.trades.length ? "" : "<tr><td colspan=6>没有完成的交易回合</td></tr>") + "</tbody>";
+  } else {
+    $("tblTitle").textContent = `逐笔执行（${res.logs.length}）`;
+    t.innerHTML = "<thead><tr><th>日期</th><th>动作</th><th class=n>价格</th><th class=n>股数</th><th class=n>单位</th><th class=n>净值</th></tr></thead><tbody>" +
+      res.logs.slice().reverse().map(x => `<tr><td>${x.d}</td><td class="${x.side === "B" ? "pos" : "neg"}">${x.act}</td><td class=n>${x.price.toFixed(2)}</td><td class=n>${x.sh.toFixed(2)}</td><td class=n>${x.units}</td><td class=n>${x.eq.toFixed(2)}</td></tr>`).join("") + "</tbody>";
+  }
+}
+
+// events
+document.querySelectorAll("#params input").forEach(el => el.addEventListener("input", () => { setPreset(null); run(); }));
+$("logBtn").onclick = () => { LOG = !LOG; $("logBtn").classList.toggle("on", LOG); renderCharts(); };
+$("tTrades").onclick = () => { TABLE = "trades"; $("tTrades").classList.add("on"); $("tLogs").classList.remove("on"); renderTable(); };
+$("tLogs").onclick = () => { TABLE = "logs"; $("tLogs").classList.add("on"); $("tTrades").classList.remove("on"); renderTable(); };
+function setPreset(which) { $("pOrig").classList.toggle("on", which === "orig"); $("pQuarter").classList.toggle("on", which === "q"); }
+$("pOrig").onclick = () => { $("risk").value = 1; $("units").value = 4; setPreset("orig"); run(); };
+$("pQuarter").onclick = () => { $("risk").value = 0.25; $("units").value = 4; setPreset("q"); run(); };
+$("btnSample").onclick = () => { RAW = sampleData(); SRC = { name: "模拟示例数据", sample: true }; $("dataErr").hidden = true; run(); };
+
+function loadFile(f) {
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    try { RAW = parseCSV(rd.result); SRC = { name: f.name.replace(/\.csv$/i, ""), sample: false }; $("dataErr").hidden = true; run(); }
+    catch (e) { $("dataErr").hidden = false; $("dataErr").textContent = e.message; }
+  };
+  rd.readAsText(f);
+}
+$("file").onchange = e => loadFile(e.target.files[0]);
+const drop = $("drop");
+["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", e => loadFile(e.dataTransfer.files[0]));
+
+// theme change → redraw with new colors
+const mq = matchMedia("(prefers-color-scheme: dark)");
+mq.addEventListener && mq.addEventListener("change", renderCharts);
+new MutationObserver(renderCharts).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+run();
+</script>

@@ -7,6 +7,12 @@ import { wsUrl } from './endpoints';
 /** Connects to the zero-token hook server; falls back to Demo Mode and retries every 3 s. */
 export function useHookSocket() {
   useEffect(() => {
+    // The hook server only lives on your own machine: anywhere else (e.g. a hosted artifact) stay in Demo Mode.
+    const host = typeof location !== 'undefined' ? location.hostname : '';
+    if (!['localhost', '127.0.0.1', '::1', '[::1]'].includes(host) && !import.meta.env.VITE_HOOK_HOST) {
+      useOffice.getState().setConnection('demo');
+      return;
+    }
     let ws: WebSocket | undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let closed = false;

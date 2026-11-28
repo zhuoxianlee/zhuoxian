@@ -15,7 +15,7 @@ export function CouncilPanel() {
   }, [c.lines.length, c.verdict]);
   if (!c.active && !c.lines.length) return null;
   return (
-    <div className="pointer-events-auto absolute bottom-3 left-3 z-10 flex max-h-[46vh] w-[min(520px,calc(100%-24px))] flex-col rounded-2xl border border-yellow-300/30 bg-slate-950/70 text-white shadow-2xl backdrop-blur-xl">
+    <div className="pointer-events-auto absolute bottom-[118px] left-3 z-10 flex max-h-[calc(100%-200px)] w-[min(520px,calc(100%-24px))] flex-col rounded-2xl border border-yellow-300/30 bg-slate-950/70 text-white shadow-2xl backdrop-blur-xl">
       <div className="flex items-center gap-2 border-b border-white/10 px-3 py-2">
         <Landmark className="h-4 w-4 text-yellow-300" />
         <div className="min-w-0 flex-1">

@@ -138,6 +138,8 @@ function resolve(e: NormalizedEvent): string {
   const al = aliases.get(e.agentId);
   if (al && S().agents[al]) return al;
   if (S().agents[e.agentId]) return e.agentId;
+  const dyn = `sub-${e.agentId}`.slice(0, 40);
+  if (S().agents[dyn]) return dyn;
 
   const cm = COUNCIL_BY_ID[e.agentId];
   if (cm) {
@@ -357,13 +359,13 @@ function handoff(id: string) {
   if (!target || !go(id, target, 'Idle', 'handoff', done)) goLounge(id);
 }
 
-function celebrate() {
+export function celebrate(message = 'Build & tests green — team celebrates 🎉') {
   const ids = Object.values(S().agents).filter((a) => a.role !== 'council' && !a.leaving).map((a) => a.id);
   for (const id of ids) {
     S().patchAgent(id, { override: 'Celebrating' });
     touch(id);
   }
-  feed('lead', 'pass', 'Build & tests green — team celebrates 🎉');
+  feed('lead', 'pass', message);
   later(3600, () => {
     for (const id of ids) {
       const a = S().agents[id];

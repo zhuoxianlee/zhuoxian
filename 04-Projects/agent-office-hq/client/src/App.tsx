@@ -5,6 +5,8 @@ import { Inspector } from './hud/Inspector';
 import { ApprovalBanner } from './hud/ApprovalBanner';
 import { CouncilPanel } from './hud/CouncilPanel';
 import { Legend, WalkOverlay } from './hud/Overlays';
+import { Composer } from './hud/Composer';
+import { MissionPanel } from './hud/MissionPanel';
 import { useHookSocket } from './net/useHookSocket';
 import { useOffice } from './store/useOffice';
 import { startAmbient } from './sim/director';
@@ -15,6 +17,7 @@ export default function App() {
     startAmbient();
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Tab') return;
+      if (e.target instanceof HTMLElement && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
       e.preventDefault();
       const s = useOffice.getState();
       if (s.camera === 'walk' && document.pointerLockElement) document.exitPointerLock();
@@ -32,6 +35,8 @@ export default function App() {
         <ApprovalBanner />
         <Inspector />
         <CouncilPanel />
+        <MissionPanel />
+        <Composer />
         <Legend />
         <WalkOverlay />
       </div>

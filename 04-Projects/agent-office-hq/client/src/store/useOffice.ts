@@ -5,7 +5,20 @@ import { COUNCIL, ROLE_COLORS, TEAM, type RosterEntry } from '../sim/roster';
 
 export type CameraMode = 'director' | 'walk';
 export type Connection = 'connecting' | 'live' | 'demo';
-export type DemoKind = 'feature' | 'council' | null;
+export type DemoKind = 'feature' | 'council' | 'mission' | null;
+
+export interface MissionAssignment { role: string; task: string; result: string; done: boolean }
+export interface MissionState {
+  status: 'idle' | 'thinking' | 'running' | 'done' | 'error';
+  mode: 'team' | 'council';
+  question: string;
+  summary?: string;
+  assignments: MissionAssignment[];
+  final?: string;
+  error?: string;
+  offline?: boolean;
+  startedAt?: number;
+}
 
 export interface QaBoard {
   status: 'idle' | 'running' | 'passed' | 'failed';
@@ -47,6 +60,8 @@ interface OfficeState {
   focus?: Focus;
   demo: DemoKind;
   demoProgress: number;
+  mission: MissionState;
+  setMission: (m: Partial<MissionState>) => void;
 
   // actions
   reset: () => void;
@@ -123,6 +138,8 @@ export const useOffice = create<OfficeState>()((set, get) => ({
   camera: 'director',
   pointerLocked: false,
   demo: null,
+  mission: { status: 'idle', mode: 'team', question: '', assignments: [] },
+  setMission: (m) => set((s) => ({ mission: { ...s.mission, ...m } })),
   focus: undefined,
   selectedRoom: undefined,
 

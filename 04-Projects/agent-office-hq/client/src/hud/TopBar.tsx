@@ -1,6 +1,6 @@
 import { Building2, Footprints, Landmark, Play, RotateCcw, Square, Users, Video } from 'lucide-react';
 import { useOffice } from '../store/useOffice';
-import { playDemo, resetOffice, stopDemo } from '../sim/demoPlayer';
+import { playDemo, resetOffice } from '../sim/demoPlayer';
 
 export function TopBar() {
   const connection = useOffice((s) => s.connection);
@@ -36,9 +36,9 @@ export function TopBar() {
           <kbd className="rounded bg-black/30 px-1 text-[10px]">Tab</kbd>
         </button>
         {demo ? (
-          <button onClick={() => stopDemo()} className="relative flex items-center gap-1.5 overflow-hidden rounded-lg bg-rose-500/80 px-3 py-1.5 text-xs font-semibold hover:bg-rose-500">
+          <button onClick={resetOffice} className="relative flex items-center gap-1.5 overflow-hidden rounded-lg bg-rose-500/80 px-3 py-1.5 text-xs font-semibold hover:bg-rose-500">
             <span className="absolute inset-y-0 left-0 bg-white/20" style={{ width: `${progress * 100}%` }} />
-            <Square className="relative h-3.5 w-3.5" /> <span className="relative">Stop {demo === 'council' ? 'Council' : 'Demo'}</span>
+            <Square className="relative h-3.5 w-3.5" /> <span className="relative">Stop {demo === 'council' ? 'Council' : demo === 'mission' ? 'Mission' : 'Demo'}</span>
           </button>
         ) : (
           <>

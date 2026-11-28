@@ -69,7 +69,10 @@ function WalkIn() {
     camera.updateProjectionMatrix();
     camera.position.set(0, EYE, 7.6);
     camera.lookAt(0, EYE, 0);
-    const down = (e: KeyboardEvent) => keys.add(e.code);
+    const typing = (e: KeyboardEvent) => e.target instanceof HTMLElement && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
+    const down = (e: KeyboardEvent) => {
+      if (!typing(e)) keys.add(e.code);
+    };
     const up = (e: KeyboardEvent) => keys.delete(e.code);
     const blur = () => keys.clear();
     window.addEventListener('keydown', down);

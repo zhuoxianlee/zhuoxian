@@ -1,6 +1,7 @@
 // Built-in replays. Each step is a raw hook payload (exactly what Claude Code would POST),
 // so the demo exercises the same normalizer → director pipeline as a live session.
-export interface Step { t: number; ev: Record<string, unknown> }
+/** A replay step: a raw hook payload to emit, and/or a local callback, at `t` seconds. */
+export interface Step { t: number; ev?: Record<string, unknown>; fn?: () => void }
 
 const SID = 'demo-feature-build';
 const pre = (t: number, agent: string, tool: string, input: Record<string, unknown>): Step => ({

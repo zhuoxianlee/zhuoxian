@@ -1,5 +1,5 @@
 import { useOffice } from '../store/useOffice';
-import { ROLE_LABEL } from '../sim/roster';
+import { COUNCIL_BY_ID, ROLE_LABEL } from '../sim/roster';
 import type { AnimState } from '../types';
 
 export const STATE_COLOR: Record<AnimState, string> = {
@@ -12,8 +12,9 @@ export function AgentBadge({ id }: { id: string }) {
   const a = useOffice((s) => s.agents[id]);
   const camera = useOffice((s) => s.camera);
   const selected = useOffice((s) => s.selectedId === id);
+  const councilOn = useOffice((s) => s.council.active);
   if (!a || camera === 'walk') return null;
-  if (a.role === 'council' && !a.speech) {
+  if (councilOn && COUNCIL_BY_ID[id] && !a.speech) {
     // compact chip so 9 members around one table stay readable
     return (
       <div className="select-none whitespace-nowrap rounded-full px-1.5 py-[1px] text-[9px] font-bold text-white shadow" style={{ background: a.color, transform: 'translateY(-50%)' }}>
@@ -31,7 +32,7 @@ export function AgentBadge({ id }: { id: string }) {
         <span className={`h-2 w-2 rounded-full ${a.state === 'WaitingApproval' ? 'animate-pulse' : ''}`} style={{ background: STATE_COLOR[a.state] }} />
         <span className="font-semibold">{a.name}</span>
         <span className="rounded px-1 text-[8px] font-bold tracking-wider" style={{ background: a.color }}>
-          {a.role === 'council' ? a.title : ROLE_LABEL[a.role]}
+          {a.role === 'council' || a.role === 'routine' ? a.title.split(' · ')[0] : ROLE_LABEL[a.role]}
         </span>
       </div>
       {(a.detail || !['Idle', 'SittingIdle'].includes(a.state)) && <div className="mt-0.5 max-w-[190px] truncate font-mono text-[9px] text-slate-300">{action}</div>}

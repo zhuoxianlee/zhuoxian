@@ -4,8 +4,8 @@ export const ANIM_STATES = [
 ] as const;
 export type AnimState = (typeof ANIM_STATES)[number];
 
-export type RoleKey = 'lead' | 'backend' | 'frontend' | 'qa' | 'research' | 'council' | 'generic';
-export type RoomId = 'lead' | 'bullpen' | 'qa' | 'hall' | 'conference' | 'atrium' | 'lounge';
+export type RoleKey = 'lead' | 'backend' | 'frontend' | 'qa' | 'research' | 'council' | 'routine' | 'generic';
+export type RoomId = 'lead' | 'bullpen' | 'qa' | 'hall' | 'conference' | 'atrium' | 'lounge' | 'wing';
 
 export type HairStyle = 'short' | 'spiky' | 'bun' | 'long' | 'buzz' | 'curly' | 'bob' | 'bald';
 export type Outfit = 'hoodie' | 'blazer' | 'rolled' | 'sweater' | 'vest';

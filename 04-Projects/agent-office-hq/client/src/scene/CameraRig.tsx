@@ -6,7 +6,7 @@ import type { OrbitControls as OrbitImpl } from 'three-stdlib';
 import { useOffice } from '../store/useOffice';
 import { canOccupy } from '../world/nav';
 
-export const DIRECTOR_HOME = { pos: new THREE.Vector3(17.5, 19, 21.5), target: new THREE.Vector3(3.2, 0, 0.6) };
+export const DIRECTOR_HOME = { pos: new THREE.Vector3(31, 29, 31), target: new THREE.Vector3(11.5, 0, 2) };
 const EYE = 1.65;
 
 function Director() {
@@ -49,7 +49,7 @@ function Director() {
       enableDamping
       dampingFactor={0.08}
       minDistance={4}
-      maxDistance={48}
+      maxDistance={60}
       maxPolarAngle={1.38}
       screenSpacePanning={false}
       onStart={() => (anim.current = null)}

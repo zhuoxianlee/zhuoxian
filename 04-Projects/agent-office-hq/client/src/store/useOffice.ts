@@ -1,11 +1,37 @@
 import { create } from 'zustand';
 import type { Agent, AnimState, Approval, CouncilLine, FeedItem, Goal, MoveMode, RoomId } from '../types';
 import { SPOTS } from '../world/layout';
-import { COUNCIL, ROLE_COLORS, TEAM, type RosterEntry } from '../sim/roster';
+import { COUNCIL, ROLE_COLORS, ROUTINE_DEFAULTS, TEAM, routineEntry, type RosterEntry } from '../sim/roster';
 
 export type CameraMode = 'director' | 'walk';
 export type Connection = 'connecting' | 'live' | 'demo';
 export type DemoKind = 'feature' | 'council' | 'mission' | null;
+
+/** One routine office: a scheduled task shown as an agent with its own workplace. */
+export interface RoutineInfo {
+  k: number;
+  agentId: string;
+  name: string;
+  zh: string;
+  color: string;
+  job: string;
+  schedule: string;
+  enabled: boolean;
+  live: boolean;
+  triggerId?: string;
+  nextRunAt?: string;
+  lastRun?: { status: string; firedAt?: string; finishedAt?: string };
+  firedAt?: number;
+}
+
+export interface Attachment {
+  id: string;
+  name: string;
+  kind: 'pdf' | 'docx' | 'pptx' | 'text';
+  pages: number;
+  chars: number;
+  text: string;
+}
 
 export interface MissionAssignment { role: string; task: string; result: string; done: boolean }
 export interface MissionState {
@@ -62,6 +88,11 @@ interface OfficeState {
   demoProgress: number;
   mission: MissionState;
   setMission: (m: Partial<MissionState>) => void;
+  routines: RoutineInfo[];
+  routineSource: 'default' | 'loading' | 'live' | 'unavailable';
+  routineNote?: string;
+  attachments: Attachment[];
+  askTarget?: string;
 
   // actions
   reset: () => void;
@@ -106,16 +137,31 @@ export function makeAgent(e: RosterEntry, extra: Partial<Agent> = {}): Agent {
   };
 }
 
+export function defaultRoutines(): RoutineInfo[] {
+  return ROUTINE_DEFAULTS.map((d, k) => ({ k, agentId: d.id, name: d.name, zh: d.zh, color: d.color, job: d.job, schedule: d.schedule, enabled: true, live: false }));
+}
+let currentRoutines: RoutineInfo[] = defaultRoutines();
+export const setCurrentRoutines = (r: RoutineInfo[]) => {
+  currentRoutines = r;
+};
+
 function initial() {
   const agents: Record<string, Agent> = {};
   const occupancy: Record<string, string> = {};
-  for (const e of TEAM) {
+  const staff: (RosterEntry & { color?: string })[] = [
+    ...TEAM,
+    ...currentRoutines.map((r) => {
+      const def = ROUTINE_DEFAULTS.find((d) => d.id === r.agentId) ?? ROUTINE_DEFAULTS[r.k];
+      return { ...routineEntry({ ...def, name: r.name, color: r.color }, r.k), title: `${r.zh} · Routine` };
+    }),
+  ];
+  for (const e of staff) {
     agents[e.id] = makeAgent(e);
     occupancy[e.home] = e.id;
   }
   return {
     agents,
-    order: TEAM.map((t) => t.id),
+    order: staff.map((t) => t.id),
     occupancy,
     feed: [] as FeedItem[],
     approvals: [] as Approval[],
@@ -139,6 +185,10 @@ export const useOffice = create<OfficeState>()((set, get) => ({
   pointerLocked: false,
   demo: null,
   mission: { status: 'idle', mode: 'team', question: '', assignments: [] },
+  routines: defaultRoutines(),
+  routineSource: 'default',
+  attachments: [],
+  askTarget: undefined,
   setMission: (m) => set((s) => ({ mission: { ...s.mission, ...m } })),
   focus: undefined,
   selectedRoom: undefined,

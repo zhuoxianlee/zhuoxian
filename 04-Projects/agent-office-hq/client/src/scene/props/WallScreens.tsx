@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useOffice } from '../../store/useOffice';
-import { SCREENS } from '../../world/layout';
+import { SCREENS, WING_SCREENS } from '../../world/layout';
 import { wrapText } from '../../textures/screens';
 import { COUNCIL_BY_ID } from '../../sim/roster';
 import { CanvasScreen } from './CanvasScreen';
@@ -140,5 +140,51 @@ export function PresentationScreen() {
           }
         }} />
     </Mount>
+  );
+}
+
+function ago(iso?: string) {
+  if (!iso) return '—';
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return '—';
+  const d = Date.now() - t;
+  const fut = d < 0;
+  const m = Math.round(Math.abs(d) / 60000);
+  const txt = m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`;
+  return fut ? `in ${txt}` : `${txt} ago`;
+}
+
+function WingScreen({ k }: { k: number }) {
+  const r = useOffice((s) => s.routines.find((x) => x.k === k));
+  const state = useOffice((s) => (r ? s.agents[r.agentId]?.state : undefined));
+  const scr = WING_SCREENS[k];
+  if (!r) return null;
+  const status = r.firedAt && Date.now() - r.firedAt < 10 * 60_000 ? 'RUNNING' : !r.enabled ? 'PAUSED' : (r.lastRun?.status ?? '').replace(/^ROUTINE_RUN_STATUS_/, '') || 'READY';
+  const color = status === 'RUNNING' ? '#f59e0b' : status === 'SUCCEEDED' || status === 'READY' ? '#22c55e' : status === 'PAUSED' ? '#64748b' : '#ef4444';
+  return (
+    <group position={[scr.x, scr.y, scr.z]} rotation={[0, scr.rot, 0]}>
+      <CanvasScreen w={scr.w} h={scr.h} px={512} deps={[r, state, status]} glow={r.enabled ? 1 : 0.55}
+        paint={(ctx, w, h) => {
+          ctx.fillStyle = '#0b1020'; ctx.fillRect(0, 0, w, h);
+          ctx.fillStyle = r.color; ctx.fillRect(0, 0, w, 10);
+          ctx.fillStyle = '#f8fafc'; ctx.font = 'bold 34px sans-serif';
+          wrapText(ctx, r.name, 18, 54, w - 36, 36, 2);
+          ctx.fillStyle = '#94a3b8'; ctx.font = '22px sans-serif';
+          ctx.fillText(`${r.zh} · ${r.schedule}`.slice(0, 40), 18, h - 92);
+          ctx.fillStyle = color; ctx.fillRect(18, h - 66, 150, 34);
+          ctx.fillStyle = '#0b1020'; ctx.font = 'bold 20px sans-serif'; ctx.fillText(status.slice(0, 12), 26, h - 42);
+          ctx.fillStyle = '#cbd5e1'; ctx.font = '19px sans-serif';
+          ctx.fillText(r.live ? `last ${ago(r.lastRun?.firedAt)} · next ${ago(r.nextRunAt)}` : 'connect to load your schedule', 180, h - 42);
+          if (state === 'Typing') { ctx.fillStyle = '#4ade80'; ctx.fillText('● working', w - 120, 30); }
+        }} />
+    </group>
+  );
+}
+
+export function WingScreens() {
+  return (
+    <>
+      {WING_SCREENS.map((s) => <WingScreen key={s.k} k={s.k} />)}
+    </>
   );
 }

@@ -1,7 +1,7 @@
 import type { RoomId } from '../types';
 
-/** 24 × 18 grid of 1 m cells. World x ∈ [-12, 12], z ∈ [-9, 9]; floor top at y = 0. */
-export const GRID_W = 24;
+/** 36 × 18 grid of 1 m cells. World x ∈ [-12, 24], z ∈ [-9, 9]; floor top at y = 0. */
+export const GRID_W = 36;
 export const GRID_H = 18;
 export const X0 = -12;
 export const Z0 = -9;
@@ -10,6 +10,8 @@ export const GLASS_H = 2.6;
 
 export interface Room {
   id: RoomId;
+  /** unique key (several routine offices share the id 'wing') */
+  key: string;
   name: string;
   x0: number;
   x1: number;
@@ -19,14 +21,26 @@ export interface Room {
 }
 
 export const ROOMS: Room[] = [
-  { id: 'lead', name: 'Lead / Orchestrator Office', x0: -12, x1: -6, z0: -9, z1: -2, floor: '#b89a74' },
-  { id: 'bullpen', name: 'Engineering Bullpen', x0: -6, x1: 6, z0: -9, z1: -2, floor: '#7f93a8' },
-  { id: 'qa', name: 'QA & Review Lab', x0: 6, x1: 12, z0: -9, z1: -2, floor: '#a9bcb6' },
-  { id: 'hall', name: 'Hallway', x0: -12, x1: 12, z0: -2, z1: 1, floor: '#d8d2c8' },
-  { id: 'conference', name: 'Conference / Handoff Room', x0: -12, x1: -3, z0: 1, z1: 9, floor: '#9c8f86' },
-  { id: 'atrium', name: 'Atrium', x0: -3, x1: 3, z0: 1, z1: 9, floor: '#cfc8bc' },
-  { id: 'lounge', name: 'Break & Espresso Lounge', x0: 3, x1: 12, z0: 1, z1: 9, floor: '#c49a6c' },
+  { id: 'lead', key: 'lead', name: 'Integrator Office', x0: -12, x1: -6, z0: -9, z1: -2, floor: '#b89a74' },
+  { id: 'bullpen', key: 'bullpen', name: 'Council Bullpen', x0: -6, x1: 6, z0: -9, z1: -2, floor: '#7f93a8' },
+  { id: 'qa', key: 'qa', name: 'Document & QA Lab', x0: 6, x1: 12, z0: -9, z1: -2, floor: '#a9bcb6' },
+  { id: 'hall', key: 'hall', name: 'Hallway', x0: -12, x1: 24, z0: -2, z1: 1, floor: '#d8d2c8' },
+  { id: 'conference', key: 'conference', name: 'Council Chamber', x0: -12, x1: -3, z0: 1, z1: 9, floor: '#9c8f86' },
+  { id: 'atrium', key: 'atrium', name: 'Atrium', x0: -3, x1: 3, z0: 1, z1: 9, floor: '#cfc8bc' },
+  { id: 'lounge', key: 'lounge', name: 'Break & Espresso Lounge', x0: 3, x1: 12, z0: 1, z1: 9, floor: '#c49a6c' },
 ];
+
+/** Routine Wing: six private offices, one per routine agent (north row k = 0..2, south row k = 3..5). */
+export const WING_OFFICES = [0, 1, 2, 3, 4, 5].map((k) => {
+  const col = k % 3;
+  const north = k < 3;
+  const x0 = 12 + col * 4;
+  return { k, x0, x1: x0 + 4, z0: north ? -9 : 1, z1: north ? -2 : 9, north };
+});
+const WING_FLOORS = ['#9fb3a6', '#a7a3bf', '#bfae95', '#94afbf', '#b9a0a8', '#a9b98f'];
+for (const o of WING_OFFICES) {
+  ROOMS.push({ id: 'wing', key: `wing-${o.k}`, name: `Routine Office ${o.k + 1}`, x0: o.x0, x1: o.x1, z0: o.z0, z1: o.z1, floor: WING_FLOORS[o.k] });
+}
 
 /** axis 'z': a wall on the line z = at running along x from → to. axis 'x': line x = at along z. */
 export interface Partition {
@@ -45,6 +59,15 @@ export const PARTITIONS: Partition[] = [
   { axis: 'z', at: 1, from: 3, to: 12, doors: [[5, 7]] },
   { axis: 'x', at: -3, from: 1, to: 9, doors: [[4, 6]] },
   { axis: 'x', at: 3, from: 1, to: 9, doors: [[4, 6]] },
+  // Routine Wing
+  { axis: 'x', at: 12, from: -9, to: -2, doors: [] },
+  { axis: 'x', at: 12, from: 1, to: 9, doors: [] },
+  { axis: 'z', at: -2, from: 12, to: 24, doors: [[12, 14], [16, 18], [20, 22]] },
+  { axis: 'z', at: 1, from: 12, to: 24, doors: [[12, 14], [16, 18], [20, 22]] },
+  { axis: 'x', at: 16, from: -9, to: -2, doors: [] },
+  { axis: 'x', at: 20, from: -9, to: -2, doors: [] },
+  { axis: 'x', at: 16, from: 1, to: 9, doors: [] },
+  { axis: 'x', at: 20, from: 1, to: 9, doors: [] },
 ];
 
 export type FurnitureKind =
@@ -114,6 +137,15 @@ add({ id: 'lounge-tree-1', kind: 'tree', x: 3.55, z: 8.45, rot: 0, w: 0.6, d: 0.
 add({ id: 'lounge-tree-2', kind: 'tree', x: 11.5, z: 8.5, rot: 0, w: 0.6, d: 0.6 });
 add({ id: 'lounge-tree-3', kind: 'tree', x: 3.55, z: 1.55, rot: 0, w: 0.6, d: 0.6 });
 
+// ── Routine Wing offices ──────────────────────────────────────
+for (const o of WING_OFFICES) {
+  const cx = o.x0 + 2;
+  const dz = o.north ? -6.5 : 5.5;
+  add({ id: `wing-desk-${o.k}`, kind: 'podDesk', x: cx, z: dz, rot: 0, w: 2, d: 1 });
+  add({ id: `wing-plant-${o.k}`, kind: 'plant', x: o.x1 - 0.45, z: o.north ? -8.5 : 8.5, rot: 0, w: 0.6, d: 0.6 });
+  add({ id: `wing-shelf-${o.k}`, kind: 'bookshelf', x: o.x0 + 0.35, z: o.north ? -7 : 7, rot: Math.PI / 2, w: 0.5, d: 1.8 });
+}
+
 export const FURNITURE = furniture;
 
 // ── Spots (where agents stand / sit) ─────────────────────────
@@ -135,7 +167,7 @@ export interface Spot {
   dept?: RoleKeyDept;
   label?: string;
 }
-export type RoleKeyDept = 'lead' | 'backend' | 'frontend' | 'qa' | 'research' | 'any';
+export type RoleKeyDept = 'lead' | 'backend' | 'frontend' | 'qa' | 'research' | 'routine' | 'any';
 
 const N = Math.PI; // facing -z
 const S = 0; // facing +z
@@ -164,6 +196,10 @@ for (const [pod, cx] of Object.entries(POD_CENTERS)) {
 }
 seat({ id: 'st-qa-a', group: 'station', room: 'qa', dept: 'qa', x: 8, z: -4.55, yaw: N, label: 'QA test station A' });
 seat({ id: 'st-qa-b', group: 'station', room: 'qa', dept: 'qa', x: 11, z: -4.55, yaw: N, label: 'QA test station B' });
+
+for (const o of WING_OFFICES) {
+  seat({ id: `st-wing-${o.k}`, group: 'station', room: 'wing', dept: 'routine', x: o.x0 + 2, z: o.north ? -5.55 : 6.45, yaw: N, label: `Routine Office ${o.k + 1}` });
+}
 
 // Lead office extras
 spots.push({ id: 'whiteboard', group: 'whiteboard', room: 'lead', x: -10.95, z: -4.6, yaw: W, label: 'Kanban whiteboard' });
@@ -212,6 +248,17 @@ export const SCREENS = {
   qaBoard: { x: 8.8, z: -8.94, rot: 0, w: 3.6, h: 1.5, y: 1.8 },
   presentation: { x: -11.94, z: 5, rot: Math.PI / 2, w: 3.0, h: 1.6, y: 1.65 },
 } as const;
+
+/** One status screen per routine office: north offices on the outer wall, south offices on the glass facing the desk. */
+export const WING_SCREENS = WING_OFFICES.map((o) => ({
+  k: o.k,
+  x: o.north ? o.x0 + 2 : o.x0 + 3,
+  z: o.north ? -8.94 : 1.06,
+  rot: 0,
+  w: o.north ? 2.2 : 1.6,
+  h: o.north ? 1.2 : 1.0,
+  y: o.north ? 1.75 : 1.6,
+}));
 
 export function roomAt(x: number, z: number): Room | undefined {
   return ROOMS.find((r) => x >= r.x0 && x < r.x1 && z >= r.z0 && z < r.z1);

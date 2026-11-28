@@ -10,11 +10,24 @@ import { MissionPanel } from './hud/MissionPanel';
 import { useHookSocket } from './net/useHookSocket';
 import { useOffice } from './store/useOffice';
 import { startAmbient } from './sim/director';
+import { loadRoutines } from './sim/routines';
+import { uploadFiles } from './sim/uploads';
 
 export default function App() {
   useHookSocket();
   useEffect(() => {
     startAmbient();
+    void loadRoutines(false); // silent: only when you already allowed the connector
+    const over = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes('Files')) e.preventDefault();
+    };
+    const drop = (e: DragEvent) => {
+      if (!e.dataTransfer?.files.length) return;
+      e.preventDefault();
+      void uploadFiles(Array.from(e.dataTransfer.files));
+    };
+    window.addEventListener('dragover', over);
+    window.addEventListener('drop', drop);
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Tab') return;
       if (e.target instanceof HTMLElement && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
@@ -24,7 +37,11 @@ export default function App() {
       s.setCamera(s.camera === 'director' ? 'walk' : 'director');
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('dragover', over);
+      window.removeEventListener('drop', drop);
+    };
   }, []);
 
   return (

@@ -1,4 +1,5 @@
-import { Building2, Footprints, Landmark, Play, RotateCcw, Square, Users, Video } from 'lucide-react';
+import { Building2, CalendarClock, Footprints, Landmark, Play, RotateCcw, Square, Users, Video } from 'lucide-react';
+import { loadRoutines } from '../sim/routines';
 import { useOffice } from '../store/useOffice';
 import { playDemo, resetOffice } from '../sim/demoPlayer';
 
@@ -11,6 +12,9 @@ export function TopBar() {
   const demo = useOffice((s) => s.demo);
   const progress = useOffice((s) => s.demoProgress);
   const live = connection === 'live';
+  const rSource = useOffice((s) => s.routineSource);
+  const rNote = useOffice((s) => s.routineNote);
+  const rCount = useOffice((s) => s.routines.filter((r) => r.live).length);
 
   return (
     <div className="pointer-events-auto absolute left-3 right-3 top-3 flex flex-wrap items-center gap-2 rounded-2xl border border-white/15 bg-slate-900/55 px-3 py-2 text-white shadow-2xl backdrop-blur-xl md:right-[372px]">
@@ -25,6 +29,15 @@ export function TopBar() {
       <span className="flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-xs" title="active sub-agents / agents in office">
         <Users className="h-3.5 w-3.5" /> {active} active · {total} in office
       </span>
+      <button
+        onClick={() => void loadRoutines(true)}
+        disabled={rSource === 'loading'}
+        title={rNote ?? 'Show your scheduled Claude tasks as routine agents in the Routine Wing'}
+        className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs ${rSource === 'live' ? 'bg-sky-500/20 text-sky-200' : 'bg-white/10 hover:bg-white/20'}`}
+      >
+        <CalendarClock className="h-3.5 w-3.5" />
+        {rSource === 'live' ? `${rCount} routines live` : rSource === 'loading' ? 'Loading routines…' : 'Load my routines'}
+      </button>
       <div className="ml-auto flex flex-wrap items-center gap-2">
         <button
           onClick={() => setCamera(camera === 'director' ? 'walk' : 'director')}

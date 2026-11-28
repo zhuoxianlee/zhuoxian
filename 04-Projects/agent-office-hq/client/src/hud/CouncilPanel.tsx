@@ -9,13 +9,15 @@ const PHASES = { 1: '1. 本质与基准', 2: '2. 多维推演与对抗', 3: '3. 
 export function CouncilPanel() {
   const c = useOffice((s) => s.council);
   const setCouncil = useOffice((s) => s.setCouncil);
+  const attachCount = useOffice((s) => s.attachments.length);
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
     body.current?.scrollTo({ top: body.current.scrollHeight, behavior: 'smooth' });
   }, [c.lines.length, c.verdict]);
+  const bottomOffset = attachCount ? 166 : 118;
   if (!c.active && !c.lines.length) return null;
   return (
-    <div className="pointer-events-auto absolute bottom-[118px] left-3 z-10 flex max-h-[calc(100%-200px)] w-[min(520px,calc(100%-24px))] flex-col rounded-2xl border border-yellow-300/30 bg-slate-950/70 text-white shadow-2xl backdrop-blur-xl">
+    <div style={{ bottom: bottomOffset }} className="pointer-events-auto absolute left-3 z-10 flex max-h-[calc(100%-240px)] w-[min(520px,calc(100%-24px))] flex-col rounded-2xl border border-yellow-300/30 bg-slate-950/70 text-white shadow-2xl backdrop-blur-xl">
       <div className="flex items-center gap-2 border-b border-white/10 px-3 py-2">
         <Landmark className="h-4 w-4 text-yellow-300" />
         <div className="min-w-0 flex-1">

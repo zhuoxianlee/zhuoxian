@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Activity, FileCode2, GitBranch, ListTree, MapPin, Terminal, X } from 'lucide-react';
+import { Activity, CalendarClock, FileCode2, GitBranch, ListTree, MapPin, MessageSquare, Play, Terminal, X } from 'lucide-react';
+import { fireRoutine, loadRoutines } from '../sim/routines';
 import { useOffice } from '../store/useOffice';
 import { ROLE_LABEL } from '../sim/roster';
 import { SPOTS, ROOMS } from '../world/layout';
@@ -36,6 +37,53 @@ function Tree({ agents, selected, onPick }: { agents: Agent[]; selected?: string
       {idle.length > 0 && <div className="px-2 pt-2 text-[10px] uppercase tracking-wider text-slate-500">Available</div>}
       {idle.map((k) => row(k, 0))}
     </div>
+  );
+}
+
+function RoutineCard({ agentId }: { agentId: string }) {
+  const r = useOffice((s) => s.routines.find((x) => x.agentId === agentId));
+  const source = useOffice((s) => s.routineSource);
+  const note = useOffice((s) => s.routineNote);
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string }>();
+  if (!r) return null;
+  const fmt = (iso?: string) => (iso ? new Date(iso).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit', month: 'short', day: 'numeric' }) : '—');
+  return (
+    <section className="space-y-2 rounded-lg border border-white/10 bg-white/5 p-2">
+      <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400"><CalendarClock className="h-3 w-3" />Routine</div>
+      <div className="grid grid-cols-2 gap-1 text-[11px]">
+        <span className="text-slate-400">Schedule</span><span>{r.schedule}</span>
+        <span className="text-slate-400">Status</span><span>{r.live ? (r.enabled ? 'Active' : 'Paused') : 'Default office'}</span>
+        {r.live && (<><span className="text-slate-400">Last run</span><span>{fmt(r.lastRun?.firedAt)} {r.lastRun?.status ? `· ${r.lastRun.status.replace(/^ROUTINE_RUN_STATUS_/, '').toLowerCase()}` : ''}</span></>)}
+        {r.live && (<><span className="text-slate-400">Next run</span><span>{r.enabled ? fmt(r.nextRunAt) : '—'}</span></>)}
+      </div>
+      <details className="text-[11px] text-slate-300">
+        <summary className="cursor-pointer text-slate-400">Job description</summary>
+        <div className="mt-1 max-h-40 overflow-y-auto whitespace-pre-wrap">{r.job}</div>
+      </details>
+      {!r.live && (
+        <button onClick={() => void loadRoutines(true)} disabled={source === 'loading'} className="w-full rounded-md bg-sky-500/80 px-2 py-1.5 text-xs font-semibold hover:bg-sky-500 disabled:opacity-50">
+          {source === 'loading' ? 'Loading…' : 'Load my scheduled tasks'}
+        </button>
+      )}
+      {note && !r.live && <div className="text-[11px] text-amber-200">{note}</div>}
+      {r.live && r.triggerId && !confirm && (
+        <button onClick={() => { setConfirm(true); setMsg(undefined); }} className="flex w-full items-center justify-center gap-1.5 rounded-md bg-emerald-600/80 px-2 py-1.5 text-xs font-semibold hover:bg-emerald-600">
+          <Play className="h-3.5 w-3.5" /> Run now
+        </button>
+      )}
+      {confirm && (
+        <div className="space-y-1.5 rounded-md bg-black/30 p-2 text-[11px]">
+          <div>Run <b>{r.name}</b> now? It runs in the cloud on your account and reports where it normally does.</div>
+          <div className="flex gap-1.5">
+            <button disabled={busy} onClick={async () => { setBusy(true); const res = await fireRoutine(r.k); setBusy(false); setConfirm(false); setMsg({ ok: res.ok, text: res.message }); }} className="flex-1 rounded bg-emerald-600 px-2 py-1 font-semibold disabled:opacity-50">{busy ? 'Starting…' : 'Yes, run it'}</button>
+            <button disabled={busy} onClick={() => setConfirm(false)} className="flex-1 rounded bg-white/10 px-2 py-1">Cancel</button>
+          </div>
+        </div>
+      )}
+      {msg && <div className={`text-[11px] ${msg.ok ? 'text-emerald-300' : 'text-amber-200'}`}>{msg.text}</div>}
+    </section>
   );
 }
 
@@ -77,7 +125,13 @@ function AgentView({ a }: { a: Agent }) {
           <div className="flex items-center gap-1 truncate font-semibold"><MapPin className="h-3 w-3 shrink-0" />{spot?.label ?? a.goal.spotId}</div>
         </div>
       </div>
-      {station && <div className="text-[11px] text-slate-400">Home desk: {station.label}</div>}
+      {station && <div className="text-[11px] text-slate-400">Workplace: {station.label}</div>}
+      {a.id !== 'lead' && (
+        <button onClick={() => useOffice.getState().set({ askTarget: a.id })} className="flex w-full items-center justify-center gap-1.5 rounded-md bg-sky-500/80 px-2 py-1.5 text-xs font-semibold hover:bg-sky-500">
+          <MessageSquare className="h-3.5 w-3.5" /> Ask {a.name}
+        </button>
+      )}
+      {a.role === 'routine' && <RoutineCard agentId={a.id} />}
       {(a.detail || a.task) && (
         <div className="rounded-lg border border-white/10 bg-black/30 p-2 font-mono">
           {a.task && <div className="mb-1 font-sans text-amber-200">▸ {a.task}</div>}

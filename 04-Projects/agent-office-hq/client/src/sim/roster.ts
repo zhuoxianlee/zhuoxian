@@ -7,6 +7,7 @@ export const ROLE_COLORS: Record<RoleKey, string> = {
   qa: '#f97316',
   research: '#14b8a6',
   council: '#eab308',
+  routine: '#0ea5e9',
   generic: '#94a3b8',
 };
 
@@ -17,6 +18,7 @@ export const ROLE_LABEL: Record<RoleKey, string> = {
   qa: 'QA',
   research: 'RESEARCH',
   council: 'COUNCIL',
+  routine: 'ROUTINE',
   generic: 'SUB-AGENT',
 };
 
@@ -30,40 +32,48 @@ export interface RosterEntry {
   station?: string;
 }
 
-export const TEAM: RosterEntry[] = [
-  {
-    id: 'lead', name: 'Ava', title: 'Lead Architect', role: 'lead', home: 'st-lead', station: 'st-lead',
-    look: { skin: '#e8b996', hair: '#1f1a17', hairStyle: 'bun', outfit: 'blazer', top: '#2b3a55', accent: '#f1f5f9', bottom: '#1e293b', shoes: '#111827', glasses: true },
-  },
-  {
-    id: 'backend', name: 'Marcus', title: 'Backend Agent', role: 'backend', home: 'lounge-couch-a0', station: 'st-backend-s1',
-    look: { skin: '#8d5a3b', hair: '#2a1a10', hairStyle: 'buzz', outfit: 'hoodie', top: '#2f4f3a', accent: '#22c55e', bottom: '#374151', shoes: '#f3f4f6', beard: true, headphones: true },
-  },
-  {
-    id: 'frontend', name: 'Priya', title: 'Frontend Agent', role: 'frontend', home: 'lounge-espresso', station: 'st-frontend-s1',
-    look: { skin: '#c68e63', hair: '#140d0a', hairStyle: 'long', outfit: 'rolled', top: '#dbeafe', accent: '#1d4ed8', bottom: '#334155', shoes: '#7c2d12' },
-  },
-  {
-    id: 'qa', name: 'Diego', title: 'QA Agent', role: 'qa', home: 'lounge-stand-1', station: 'st-qa-a',
-    look: { skin: '#d9a47a', hair: '#4a2c17', hairStyle: 'curly', outfit: 'vest', top: '#f97316', accent: '#fff7ed', bottom: '#1f2937', shoes: '#0f172a' },
-  },
-  {
-    id: 'research', name: 'Mei', title: 'Researcher', role: 'research', home: 'lounge-couch-c0', station: 'st-backend-n1',
-    look: { skin: '#f0c8a8', hair: '#3b2a20', hairStyle: 'bob', outfit: 'sweater', top: '#0f766e', accent: '#ccfbf1', bottom: '#44403c', shoes: '#292524', glasses: true },
-  },
-];
-
 /** 9-Council members (from the anthropic-skills:council skill), seated around the meeting table. */
 export interface CouncilMember extends RosterEntry {
   zh: string;
   phase: 1 | 2 | 3;
   seat: string;
   color: string;
+  /** short id used in team plans ("facts", "risk", …) */
+  short: string;
+  /** what this employee is good at when the Integrator hands out work */
+  specialty: string;
+  /** which Claude Code sub-agent kind maps onto this employee in live mode */
+  maps?: RoleKey;
 }
+
+const DESKS: Record<string, string> = {
+  first: 'st-backend-n1', facts: 'st-qa-a', expand: 'st-backend-n2', opportunity: 'st-backend-s2',
+  risk: 'st-frontend-s1', devil: 'st-frontend-n1', everyday: 'st-frontend-n2', executor: 'st-frontend-s2', integrator: 'st-lead',
+};
+const SPECIALTY: Record<string, [string, RoleKey?]> = {
+  first: ['strips a problem to its essence; definitions and first principles'],
+  facts: ['facts, sources, definitions, reading uploaded documents', 'research'],
+  expand: ['upside ideas, scaling, opportunities'],
+  opportunity: ['numbers, returns, calculations, data and models, opportunity cost', 'backend'],
+  risk: ['risks, worst cases, stop-loss lines, checking and fact-checking three times', 'qa'],
+  devil: ['counter-arguments, blind spots, the overlooked third option'],
+  everyday: ['plain-language explanations and common-sense checks'],
+  executor: ['concrete action steps, write-ups and final deliverables', 'frontend'],
+  integrator: ['plans, splits work, weighs evidence, gives the final answer', 'lead'],
+};
 
 const cm = (
   id: string, zh: string, name: string, phase: 1 | 2 | 3, seat: string, color: string, look: Look,
-): CouncilMember => ({ id: `council-${id}`, zh, name, title: zh, role: 'council', phase, seat, color, look, home: seat });
+): CouncilMember => {
+  const desk = DESKS[id];
+  const [specialty, maps] = SPECIALTY[id];
+  return {
+    // the Decision Integrator is the office's Lead (agent id "lead")
+    id: id === 'integrator' ? 'lead' : `council-${id}`,
+    short: id, zh, name, title: zh, role: id === 'integrator' ? 'lead' : 'council', phase, seat, color, look,
+    home: desk, station: desk, specialty, maps,
+  };
+};
 
 export const COUNCIL: CouncilMember[] = [
   cm('first', '第一性思考者', 'First-Principles', 1, 'conf-n1', '#f43f5e',
@@ -85,7 +95,49 @@ export const COUNCIL: CouncilMember[] = [
   cm('executor', '执行者', 'Executor', 3, 'conf-stand-2', '#0ea5e9',
     { skin: '#f5d0b5', hair: '#0c4a6e', hairStyle: 'buzz', outfit: 'rolled', top: '#f8fafc', accent: '#0284c7', bottom: '#075985', shoes: '#0f172a', headphones: true }),
 ];
-export const COUNCIL_BY_ID = Object.fromEntries(COUNCIL.map((c) => [c.id, c]));
+export const COUNCIL_BY_ID: Record<string, CouncilMember> = Object.fromEntries(COUNCIL.map((c) => [c.id, c]));
+export const COUNCIL_BY_SHORT: Record<string, CouncilMember> = Object.fromEntries(COUNCIL.map((c) => [c.short, c]));
+
+/** The office staff: your 9-Council employees, each at their own desk (the Integrator leads). */
+export const TEAM: RosterEntry[] = COUNCIL;
+
+// ── Routine agents: one per scheduled task, each in its own Routine Wing office ──
+export interface RoutineDef {
+  /** agent id, also the plan id */
+  id: string;
+  name: string;
+  zh: string;
+  color: string;
+  /** generic job description used when the live schedule cannot be read */
+  job: string;
+  /** schedule label used when the live schedule cannot be read */
+  schedule: string;
+  /** keywords that match one of your live scheduled tasks to this office */
+  match: RegExp;
+}
+
+/** Default offices (generic descriptions; replaced by your live scheduled tasks when the connector is allowed). */
+export const ROUTINE_DEFAULTS: RoutineDef[] = [
+  { id: 'routine-morning', name: 'Morning Brief', zh: '早报', color: '#f59e0b', schedule: 'Weekday mornings', match: /morning|早报|brief/i,
+    job: 'Prepares a short morning brief for a university student: the day ahead, key market moves and what deserves attention first.' },
+  { id: 'routine-advice', name: 'Investment Advisor', zh: '投资顾问', color: '#10b981', schedule: 'On request', match: /invest|advice|顾问|建议|决策/i,
+    job: 'Gives balanced, long-term investment analysis: business quality, valuation, risks and a hold / buy / avoid view. Never gives orders; always adds "not investment advice".' },
+  { id: 'routine-pick', name: 'Daily Stock Pick', zh: '每日选股', color: '#6366f1', schedule: 'Daily', match: /select|pick|share|选股/i,
+    job: 'Screens for one high-quality, reasonably valued company worth deeper research, or says "No buy today".' },
+  { id: 'routine-alert', name: 'Price Alert', zh: '跌价提醒', color: '#ef4444', schedule: 'Weekday evenings', match: /alert|跌价|提醒|price/i,
+    job: 'Checks holdings against alert lines (big drops, new lows) and explains whether a move is market noise or a fundamental problem.' },
+  { id: 'routine-news', name: 'Portfolio News', zh: '持仓新闻', color: '#0ea5e9', schedule: 'Daily', match: /news|新闻|持仓/i,
+    job: 'Scans news about the holdings and macro picture and keeps only items that change the investment thesis.' },
+  { id: 'routine-study', name: 'Study Coach', zh: '学习教练', color: '#a855f7', schedule: 'Daily', match: /revision|final|exam|study|learn|复习/i,
+    job: 'Plans revision for finals: likely topics, a daily study reminder and short practice questions.' },
+];
+
+export function routineEntry(def: RoutineDef, k: number): RosterEntry & { color: string } {
+  let h = 0;
+  for (const ch of def.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const look = lookFor(def.id, 'routine');
+  return { id: def.id, name: def.name, title: `${def.zh} · Routine`, role: 'routine', look: { ...look, top: def.color, accent: '#f8fafc', headphones: (h & 2) === 2 }, home: `st-wing-${k}`, station: `st-wing-${k}`, color: def.color };
+}
 
 /** Map a council heading such as "决策整合者·战略裁决" to a member id. */
 export function councilMemberFromHeading(h: string): CouncilMember | undefined {
@@ -102,6 +154,7 @@ const TOPS = ['#475569', '#be123c', '#0e7490', '#4d7c0f', '#7e22ce', '#c2410c'];
 export function guessRole(s: string | undefined): RoleKey {
   const t = (s ?? '').toLowerCase();
   if (t.startsWith('council')) return 'council';
+  if (t.startsWith('routine')) return 'routine';
   if (/(back|api|server|db|database|infra)/.test(t)) return 'backend';
   if (/(front|ui|react|web|css|design)/.test(t)) return 'frontend';
   if (/(qa|test|review|verif)/.test(t)) return 'qa';

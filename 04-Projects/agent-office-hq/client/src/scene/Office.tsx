@@ -1,14 +1,14 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import type { ThreeEvent } from '@react-three/fiber';
-import { FURNITURE, PARTITIONS, ROOMS, SPOT_LIST, GLASS_H, WALL_H, type Furniture } from '../world/layout';
+import { FURNITURE, PARTITIONS, ROOMS, SPOT_LIST, GLASS_H, WALL_H, GRID_W, GRID_H, X0, Z0, type Furniture } from '../world/layout';
 import { useOffice } from '../store/useOffice';
 import { ALU, decal, flat, glass } from './materials';
 import {
   Bookshelf, Cooler, CoffeeTable, Couch, Counter, ExecDesk, MeetingChair, MeetingTable, OfficeChair,
   Plant, Planter, PodDesk, Printer, QaDesk, Rack, Tree,
 } from './props/Furniture';
-import { KanbanBoard, PresentationScreen, QaBoard, StrategyScreen } from './props/WallScreens';
+import { KanbanBoard, PresentationScreen, QaBoard, StrategyScreen, WingScreens } from './props/WallScreens';
 import { GlbProp } from '../assets/GlbProp';
 
 const T = 0.2; // outer wall thickness
@@ -20,12 +20,12 @@ function Floors() {
   return (
     <group>
       {/* base slab, top at -0.02 so it never z-fights the floor planes at y = 0 */}
-      <mesh position={[-0.14, -0.17, -0.14]} material={flat('#3b3f46')} receiveShadow>
-        <boxGeometry args={[24.52, 0.3, 18.52]} />
+      <mesh position={[X0 + GRID_W / 2 - 0.14, -0.17, Z0 + GRID_H / 2 - 0.14]} material={flat('#3b3f46')} receiveShadow>
+        <boxGeometry args={[GRID_W + 0.52, 0.3, GRID_H + 0.52]} />
       </mesh>
       {ROOMS.map((r) => (
         <mesh
-          key={r.id}
+          key={r.key}
           rotation={[-Math.PI / 2, 0, 0]}
           position={[(r.x0 + r.x1) / 2, 0, (r.z0 + r.z1) / 2]}
           material={flat(r.floor, { rough: 0.95 })}
@@ -51,11 +51,11 @@ function Floors() {
         <planeGeometry args={[3.2, 2.2]} />
       </mesh>
       {/* cutaway edge trim (outside the floor rectangle → no overlap) */}
-      <mesh position={[0, -0.13, 9.06]} material={flat('#e5e7eb')}>
-        <boxGeometry args={[24, 0.32, 0.12]} />
+      <mesh position={[X0 + GRID_W / 2, -0.13, Z0 + GRID_H + 0.06]} material={flat('#e5e7eb')}>
+        <boxGeometry args={[GRID_W, 0.32, 0.12]} />
       </mesh>
-      <mesh position={[12.06, -0.13, 0]} material={flat('#e5e7eb')}>
-        <boxGeometry args={[0.12, 0.32, 18.24]} />
+      <mesh position={[X0 + GRID_W + 0.06, -0.13, 0]} material={flat('#e5e7eb')}>
+        <boxGeometry args={[0.12, 0.32, GRID_H + 0.24]} />
       </mesh>
       <RoomLabels />
     </group>
@@ -65,7 +65,7 @@ function Floors() {
 function RoomLabels() {
   const labels = useMemo(
     () =>
-      ROOMS.filter((r) => r.id !== 'hall' && r.id !== 'atrium').map((r) => {
+      ROOMS.filter((r) => r.id !== 'hall' && r.id !== 'atrium' && r.id !== 'wing').map((r) => {
         const c = document.createElement('canvas');
         c.width = 512;
         c.height = 64;
@@ -84,7 +84,7 @@ function RoomLabels() {
   return (
     <>
       {labels.map(({ r, mat }) => (
-        <mesh key={r.id} rotation={[-Math.PI / 2, 0, 0]} position={[(r.x0 + r.x1) / 2, 0.008, r.z1 - 0.35]} material={mat}>
+        <mesh key={r.key} rotation={[-Math.PI / 2, 0, 0]} position={[(r.x0 + r.x1) / 2, 0.008, r.z1 - 0.35]} material={mat}>
           <planeGeometry args={[4, 0.5]} />
         </mesh>
       ))}
@@ -173,7 +173,7 @@ function FurniturePiece({ f }: { f: Furniture }) {
   const flip = Math.abs(f.rot) > 1 && Math.cos(f.rot) < 0;
   let el: JSX.Element | null = null;
   switch (f.kind) {
-    case 'podDesk': el = <PodDesk w={f.w} d={f.d} wing={f.wing} stationId={`st-${f.id}`} flip={flip} />; break;
+    case 'podDesk': el = <PodDesk w={f.w} d={f.d} wing={f.wing} stationId={f.id.startsWith('wing-desk-') ? `st-wing-${f.id.slice(10)}` : `st-${f.id}`} flip={flip} />; break;
     case 'execDesk': el = <ExecDesk stationId="st-lead" />; break;
     case 'qaDesk': el = <QaDesk stationId={f.id === 'qa-desk-a' ? 'st-qa-a' : 'st-qa-b'} />; break;
     case 'meetingTable': el = <MeetingTable />; break;
@@ -199,7 +199,7 @@ export function Office() {
   return (
     <group>
       <Floors />
-      <OuterWall axis="z" at={-9 - T / 2} from={-12 - T} to={12} windows={[[-11.6, -10.3], [-7.7, -6.3], [-5.6, -0.8], [0.8, 5.6], [10.9, 11.8]]} />
+      <OuterWall axis="z" at={-9 - T / 2} from={-12 - T} to={X0 + GRID_W} windows={[[-11.6, -10.3], [-7.7, -6.3], [-5.6, -0.8], [0.8, 5.6], [10.9, 11.8], [12.3, 12.75], [15.25, 16.75], [19.25, 20.75], [23.25, 23.75]]} />
       <OuterWall axis="x" at={-12 - T / 2} from={-9} to={9} windows={[[-8.7, -7.0], [-1.6, 0.6], [1.4, 3.1], [6.9, 8.6]]} />
       {PARTITIONS.map((p, i) => <GlassPartition key={i} {...p} />)}
       {FURNITURE.map((f) => <FurniturePiece key={f.id} f={f} />)}
@@ -212,6 +212,7 @@ export function Office() {
       <KanbanBoard />
       <QaBoard />
       <PresentationScreen />
+      <WingScreens />
     </group>
   );
 }

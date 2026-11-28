@@ -10,6 +10,7 @@ import { parseCouncilMarkdown } from './councilParser';
 
 const S = () => useOffice.getState();
 const TEAM_IDS = new Set(TEAM.map((t) => t.id));
+const isRoutine = (id: string) => S().agents[id]?.role === 'routine';
 
 // ── timers & arrival hooks ────────────────────────────────────
 const timers = new Set<ReturnType<typeof setTimeout>>();
@@ -147,7 +148,9 @@ function resolve(e: NormalizedEvent): string {
     return cm.id;
   }
   const role = guessRole(e.agentType ?? e.agentId);
-  const roster = Object.values(S().agents).find((a) => TEAM_IDS.has(a.id) && a.role === role && a.id !== 'lead' && !a.active);
+  // live Claude Code sub-agents map onto the council employee with that specialty
+  const member = COUNCIL.find((c) => c.maps === role && c.id !== 'lead');
+  const roster = member && S().agents[member.id] && !S().agents[member.id].active ? S().agents[member.id] : undefined;
   if (roster) {
     aliases.set(e.agentId, roster.id);
     return roster.id;
@@ -195,7 +198,6 @@ export function applyEvent(e: NormalizedEvent) {
       touch('lead');
       if (e.text && /(council|委员会|推演)/i.test(e.text)) {
         conveneCouncil(e.text.replace(/^\/\S*council\S*\s*/i, '').trim() || e.text);
-        goDesk('lead', 'Typing');
         return;
       }
       const tok = touch('lead');
@@ -302,7 +304,6 @@ export function applyEvent(e: NormalizedEvent) {
       feed(id, 'stop', isCouncil ? `9-Council answer received (${parsed!.lines.length} members) → replaying` : e.text ? `Done: ${e.text.slice(0, 140)}` : 'Turn finished');
       if (isCouncil && parsed) {
         playCouncil(parsed.lines, parsed.topic);
-        goDesk('lead', 'SittingIdle');
         return;
       }
       if (councilPending) dismissCouncil(0);
@@ -349,7 +350,7 @@ function handoff(id: string) {
     if (lead) setOverride('lead', 'Talking', 2200);
     later(2300, () => {
       S().patchAgent(id, { override: undefined, detail: undefined });
-      if (TEAM_IDS.has(id)) goLounge(id);
+      if (TEAM_IDS.has(id) || isRoutine(id)) goLounge(id);
       else {
         goLounge(id);
         later(25_000, () => S().agents[id] && !S().agents[id].active && leaveOffice(id));
@@ -360,7 +361,7 @@ function handoff(id: string) {
 }
 
 export function celebrate(message = 'Build & tests green — team celebrates 🎉') {
-  const ids = Object.values(S().agents).filter((a) => a.role !== 'council' && !a.leaving).map((a) => a.id);
+  const ids = Object.values(S().agents).filter((a) => a.role !== 'routine' && !a.leaving).map((a) => a.id);
   for (const id of ids) {
     S().patchAgent(id, { override: 'Celebrating' });
     touch(id);
@@ -371,7 +372,7 @@ export function celebrate(message = 'Build & tests green — team celebrates �
       const a = S().agents[id];
       if (!a) continue;
       S().patchAgent(id, { override: undefined });
-      if (id !== 'lead' && !a.active) goLounge(id);
+      if (id !== 'lead' && !a.active) (Math.random() < 0.5 ? goLounge(id) : goDesk(id, 'SittingIdle'));
     }
   });
 }
@@ -384,7 +385,7 @@ function speak(id: string, text: string, phase?: 1 | 2 | 3) {
   const sTok = (speechTokens.get(id) ?? 0) + 1;
   speechTokens.set(id, sTok);
   S().patchAgent(id, { speech: text, override: 'Talking' });
-  if (a.role === 'council') {
+  if (COUNCIL_BY_ID[id] && S().council.active) {
     const c = S().council;
     const member = COUNCIL_BY_ID[id];
     S().setCouncil({ speaking: id, lines: [...c.lines, { memberId: id, phase: phase ?? member?.phase ?? 2, text }] });
@@ -423,7 +424,20 @@ export function conveneCouncil(topic: string) {
   councilPending = true;
   S().setCouncil({ active: true, topic, phase: 0, lines: [], speaking: undefined, verdict: undefined, actions: [] });
   feed('lead', 'council', `Convening the 9-Council: ${topic}`);
-  COUNCIL.forEach((m, i) => spawnCouncilMember(m.id, i * 380));
+  // free the chamber's seats of anyone who is not a council member
+  for (const m of COUNCIL) {
+    const holder = S().occupancy[m.seat];
+    if (holder && !COUNCIL_BY_ID[holder]) goLounge(holder);
+  }
+  COUNCIL.forEach((m, i) => {
+    if (!S().agents[m.id]) return spawnCouncilMember(m.id, i * 380);
+    later(i * 300, () => {
+      const seat = !S().occupancy[m.seat] || S().occupancy[m.seat] === m.id ? m.seat : freeSpot(['conference', 'standing', 'presenter'], m.id);
+      touch(m.id);
+      if (seat) go(m.id, seat, SPOTS[seat].seat ? 'SittingIdle' : 'Idle');
+      S().patchAgent(m.id, { active: true, councilSeat: seat });
+    });
+  });
 }
 
 export function playCouncil(lines: { memberId: string; phase: 1 | 2 | 3; text: string; sub?: string[] }[], topic?: string) {
@@ -447,47 +461,74 @@ export function playCouncil(lines: { memberId: string; phase: 1 | 2 | 3; text: s
     later(t, () => speak(l.memberId, full, l.phase));
     t += dur + 350;
   }
-  const integ = lines.find((l) => l.memberId === 'council-integrator');
+  const integ = lines.find((l) => l.memberId === 'lead');
   const exec = lines.find((l) => l.memberId === 'council-executor');
   later(t, () => {
     const verdict = integ?.sub?.find((s) => /裁决|verdict/i.test(s)) ?? integ?.text;
     const actions = (exec?.sub?.length ? exec.sub : exec?.text ? [exec.text] : []).map((s) => s.replace(/^\d+[.)、]\s*/, ''));
     S().setCouncil({ verdict, actions, speaking: undefined });
-    feed('council-integrator', 'council', `Verdict: ${verdict ?? '—'}`);
+    feed('lead', 'council', `Verdict: ${verdict ?? '—'}`);
     if (actions.length) S().set({ plan: actions.map((content) => ({ content, status: 'pending' })) });
     // Executor posts the action items on the Lead's Kanban board
     if (S().agents['council-executor']) {
       go('council-executor', 'whiteboard', 'WhiteboardPlanning', 'walk', () =>
-        later(5000, () => S().agents['council-executor'] && goLounge('council-executor')),
+        later(5000, () => S().agents['council-executor'] && goDesk('council-executor', 'SittingIdle')),
       );
     }
-    for (const m of COUNCIL) if (m.id !== 'council-executor' && S().agents[m.id]) later(1500 + Math.random() * 2500, () => goLounge(m.id));
-    dismissCouncil(30_000);
+    dismissCouncil(9_000);
   });
 }
 
 function dismissCouncil(afterMs: number) {
   councilPending = false;
   later(afterMs, () => {
-    for (const m of COUNCIL) if (S().agents[m.id]) later(Math.random() * 3000, () => leaveOffice(m.id));
-    later(4000, () => S().setCouncil({ active: false, speaking: undefined }));
+    for (const m of COUNCIL) {
+      if (!S().agents[m.id] || (m.id === 'council-executor' && S().agents[m.id].goal.spotId === 'whiteboard')) continue;
+      later(Math.random() * 2500, () => {
+        S().patchAgent(m.id, { active: false, councilSeat: undefined });
+        goDesk(m.id, Math.random() < 0.3 ? 'Typing' : 'SittingIdle');
+      });
+    }
+    later(3000, () => S().setCouncil({ active: false, speaking: undefined }));
   });
 }
 
-// ── ambient life: idle agents drift between lounge spots ──────
+/** A routine was started from its office: the agent hurries to the desk and works for a while. */
+export function notifyRoutineFired(id: string, name: string) {
+  if (!S().agents[id]) return;
+  const tok = touch(id);
+  S().patchAgent(id, { active: true, detail: `Running routine: ${name}`, task: name });
+  goDesk(id, 'Typing', 'run');
+  feed(id, 'spawn', `${name} started (cloud run)`);
+  later(120_000, () => {
+    if (!fresh(id, tok)) return;
+    S().patchAgent(id, { active: false, detail: undefined });
+    S().setArrive(id, 'SittingIdle');
+  });
+}
+
+// ── ambient life: staff take coffee breaks and drift back to their desks ──
 let ambient: ReturnType<typeof setInterval> | undefined;
 export function startAmbient() {
   if (ambient) return;
   ambient = setInterval(() => {
     const st = S();
     if (st.demo || st.council.active) return;
-    const idle = Object.values(st.agents).filter(
-      (a) => !a.active && !a.leaving && SPOTS[a.goal.spotId]?.group === 'lounge' && runtime.get(a.id)?.moving === false,
-    );
-    if (!idle.length || Math.random() < 0.4) return;
-    const a = idle[Math.floor(Math.random() * idle.length)];
-    const spot = freeSpot('lounge', a.id, true);
-    if (spot && spot !== a.goal.spotId) go(a.id, spot, Math.random() < 0.7 ? 'CoffeeBreak' : 'Idle');
+    const calm = (a: Agent) => !a.active && !a.leaving && !a.override && runtime.get(a.id)?.moving === false;
+    const inLounge = Object.values(st.agents).filter((a) => calm(a) && SPOTS[a.goal.spotId]?.group === 'lounge');
+    const atDesk = Object.values(st.agents).filter((a) => calm(a) && a.id !== 'lead' && a.goal.spotId === a.stationId);
+    const r = Math.random();
+    if (inLounge.length && r < 0.45) {
+      const a = inLounge[Math.floor(Math.random() * inLounge.length)];
+      if (a.stationId) goDesk(a.id, Math.random() < 0.4 ? 'Typing' : 'SittingIdle');
+      else goLounge(a.id);
+    } else if (atDesk.length && inLounge.length < 3 && r < 0.75) {
+      const a = atDesk[Math.floor(Math.random() * atDesk.length)];
+      goLounge(a.id, Math.random() < 0.75 ? 'CoffeeBreak' : 'Idle');
+    } else if (atDesk.length) {
+      const a = atDesk[Math.floor(Math.random() * atDesk.length)];
+      S().setArrive(a.id, a.goal.arrive === 'Typing' ? 'SittingIdle' : 'Typing');
+    }
   }, 6500);
 }
 

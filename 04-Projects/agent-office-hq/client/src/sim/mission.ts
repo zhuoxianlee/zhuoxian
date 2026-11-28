@@ -6,6 +6,8 @@ import { celebrate } from './director';
 import { emit, onReset, playSteps, resetOffice } from './demoPlayer';
 import type { Step } from './scenarios';
 import { parseCouncilMarkdown } from './councilParser';
+import { COUNCIL, COUNCIL_BY_SHORT } from './roster';
+import { attachmentContext } from '../lib/docText';
 
 interface SampleOpts { signal?: AbortSignal; modelTier?: 'quick' | 'default' | 'complex'; cache?: boolean }
 type SampleFn = ((input: string, opts?: SampleOpts) => Promise<{ text: string; truncated: boolean }>) & {
@@ -57,6 +59,15 @@ interface Plan { summary: string; todos: string[]; assignments: PlanAssignment[]
 const TOOLS = new Set(['WebSearch', 'WebFetch', 'Read', 'Grep', 'Glob', 'Edit', 'Write', 'Bash']);
 const str = (v: unknown, n: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 
+/** Plan role → office agent id: council shorts ("facts"), full ids, routine ids; anything else becomes a new sub-agent. */
+function agentIdFor(role: string): string {
+  if (role === 'integrator' || role === 'lead') return 'council-executor';
+  if (COUNCIL_BY_SHORT[role]) return COUNCIL_BY_SHORT[role].id;
+  if (useOffice.getState().agents[role]) return role;
+  const r = useOffice.getState().routines.find((x) => x.agentId === role || x.agentId === `routine-${role}`);
+  return r ? r.agentId : role;
+}
+
 function cleanPlan(raw: unknown): Plan {
   const r = (raw ?? {}) as Record<string, unknown>;
   const list = Array.isArray(r.assignments) ? r.assignments : [];
@@ -64,8 +75,9 @@ function cleanPlan(raw: unknown): Plan {
   const assignments: PlanAssignment[] = [];
   for (const a0 of list.slice(0, 5)) {
     const a = (a0 ?? {}) as Record<string, unknown>;
-    let role = str(a.role, 24).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '') || 'specialist';
-    while (seen.has(role)) role += '-2';
+    let role = str(a.role, 32).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '') || 'specialist';
+    role = agentIdFor(role);
+    if (seen.has(role)) continue;
     seen.add(role);
     const steps = (Array.isArray(a.steps) ? a.steps : []).slice(0, 4).map((s0) => {
       const s = (s0 ?? {}) as Record<string, unknown>;
@@ -84,34 +96,57 @@ function cleanPlan(raw: unknown): Plan {
   };
 }
 
-function teamPrompt(q: string) {
-  return `You are the Lead Architect of an AI agent team shown in a 3D office. A user asked the team:
-"""
+function teamPrompt(q: string, target?: string) {
+  const st = useOffice.getState();
+  const staff = COUNCIL.filter((c) => c.id !== 'lead')
+    .map((c) => `- ${c.short}: ${c.zh} ${c.name} — ${c.specialty}`)
+    .join('\n');
+  const routines = st.routines
+    .map((r) => `- ${r.agentId}: ${r.name} (${r.zh}, routine agent) — ${r.job.replace(/\s+/g, ' ').slice(0, 220)}`)
+    .join('\n');
+  const t = target ? st.agents[target] : undefined;
+  const tr = target ? st.routines.find((r) => r.agentId === target) : undefined;
+  const Q = '"""';
+  const focus = t
+    ? `\nThe user addressed ${t.name} directly. Give the main assignment to role "${COUNCIL.find((c) => c.id === target)?.short ?? target}"; add at most 2 helpers.` +
+      (tr ? `\n${t.name}'s full job description (follow it as far as you can without web access):\n${Q}\n${tr.job.slice(0, 6000)}\n${Q}` : '') +
+      '\n'
+    : '';
+  return `You are 决策整合者 (Decision Integrator), the lead of the user's AI office shown in 3D. The user asked:
+${Q}
 ${q.slice(0, 4000)}
-"""
-Split the work across 2-4 specialist sub-agents, let each do its part, then answer the user yourself.
+${Q}
+${focus}
+Split the work across 2-4 of your employees, let each do its part, then answer the user yourself.
 
-Roles (use these ids): research (facts, sources, reading, definitions), backend (data, models, calculations, code/server logic), frontend (UI, charts, visuals, presentation, layout of the write-up), qa (checking, testing, fact-checking three times). Add at most ONE extra role with a short kebab-case id (e.g. "data-analyst") only if clearly needed. Use only the roles the task needs.
+Council employees (role id: who — strengths):
+${staff}
+
+Routine agents (role id: name — job). Use one only when the question is about its area:
+${routines}
+
+You may add at most ONE new specialist with a short kebab-case id only if nobody above fits.
 
 Reply with only this JSON:
 {"summary": "one-sentence plan",
  "todos": ["3-6 short plan items"],
  "assignments": [
-   {"role": "research", "task": "what this agent does, at most 12 words", "priority": "high" or "normal",
+   {"role": "facts", "task": "what this employee does, at most 12 words", "priority": "high" or "normal",
     "steps": [{"tool": "WebSearch|WebFetch|Read|Grep|Edit|Write|Bash", "target": "search query, file path or shell command", "output": "optional one-line result"}],
-    "result": "what this agent found or produced: 1-3 concrete sentences"}
+    "result": "what this employee found or produced: 1-3 concrete sentences"}
  ],
  "final": "the complete answer to the user"}
 
 Rules:
-- 2-4 steps per agent; steps are illustrative of how the agent works (you cannot really browse or run code), so keep them realistic and short.
-- "final": clear and simple words, short bullet points, a concrete example when the logic is complex; if the topic has hard terms, explain each hard word first, then what it means in context; at most 300 words.
-- Facts you are unsure about or that may be outdated: say so in "final".
-- Write summary, todos, task, result and final in the same language as the user's question (mixed Chinese/English is fine); keep tool names in English.`;
+- 2-4 steps per employee; steps illustrate how they work (you cannot really browse or run code). When documents are attached, the employee reading them uses "Read" with the document's file name.
+- "final": clear and simple words, short bullet points, a concrete example when the logic is complex; for hard terms explain each hard word first, then what it means in context; at most 300 words.
+- Base answers on the attached documents when there are any, and cite page/slide numbers. Say plainly when a fact may be outdated or uncertain.
+- Investment questions: end "final" with "仅供学习与参考，非投资建议。" and never give buy/sell orders.
+- Write summary, todos, task, result and final in the same language as the user's question (mixed Chinese/English is fine); keep tool names in English.${attachmentContext(st.attachments)}`;
 }
 
 function councilPrompt(q: string) {
-  return `启动"决策推演委员会"（Claude 9-Council）推演这个议题：
+  return `${attachmentContext(useOffice.getState().attachments, 50_000)}\n\n启动"决策推演委员会"（Claude 9-Council）推演这个议题：
 """
 ${q.slice(0, 4000)}
 """
@@ -154,10 +189,10 @@ function offlinePlan(q: string): Plan {
     summary: `Offline sketch for: ${topic}`,
     todos: ['Collect facts', 'Build the analysis', 'Draft the answer', 'Check 3 times'],
     assignments: [
-      { role: 'research', task: 'Collect facts and definitions', priority: 'high', steps: [{ tool: 'WebSearch', target: topic }, { tool: 'Read', target: 'sources/notes.md' }], result: 'Would gather sources and key definitions here.' },
-      { role: 'backend', task: 'Build the model or calculation', steps: [{ tool: 'Edit', target: 'analysis/model.py' }, { tool: 'Bash', target: 'python analysis/model.py' }], result: 'Would run the numbers here.' },
-      { role: 'frontend', task: 'Turn findings into a clear write-up', steps: [{ tool: 'Write', target: 'report/answer.md' }], result: 'Would draft the answer layout here.' },
-      { role: 'qa', task: 'Fact-check three times', steps: [{ tool: 'Grep', target: 'source:' }, { tool: 'Bash', target: 'npm test' }], result: 'Would verify every claim here.' },
+      { role: 'council-facts', task: 'Collect facts and definitions', priority: 'high', steps: [{ tool: 'WebSearch', target: topic }, { tool: 'Read', target: 'sources/notes.md' }], result: 'Would gather sources and key definitions here.' },
+      { role: 'council-opportunity', task: 'Build the model or calculation', steps: [{ tool: 'Edit', target: 'analysis/model.py' }, { tool: 'Bash', target: 'python analysis/model.py' }], result: 'Would run the numbers here.' },
+      { role: 'council-executor', task: 'Turn findings into a clear write-up', steps: [{ tool: 'Write', target: 'report/answer.md' }], result: 'Would draft the answer layout here.' },
+      { role: 'council-risk', task: 'Fact-check three times', steps: [{ tool: 'Grep', target: 'source:' }, { tool: 'Bash', target: 'npm test' }], result: 'Would verify every claim here.' },
     ],
     final: 'This is an offline simulation: open this page as a claude.ai artifact (and allow Claude when asked) to get a real answer from the team.',
   };
@@ -213,8 +248,8 @@ function markDone(role: string) {
   useOffice.getState().setMission({ assignments: m.assignments.map((a) => (a.role === role ? { ...a, done: true } : a)) });
 }
 
-/** Ask the team: plan with Claude, then act it out in the office. */
-export async function askTeam(question: string) {
+/** Ask the team: plan with Claude, then act it out in the office. `target` = an employee the user addressed. */
+export async function askTeam(question: string, target?: string) {
   const q = question.trim();
   if (!q) return;
   resetOffice();
@@ -234,7 +269,7 @@ export async function askTeam(question: string) {
     ctl = new AbortController();
     const mine = ctl;
     try {
-      plan = cleanPlan(await sample.json(teamPrompt(q), { signal: mine.signal }));
+      plan = cleanPlan(await sample.json(teamPrompt(q, target), { signal: mine.signal }));
       if (!plan.assignments.length) throw { code: 'invalid_json' };
     } catch (e) {
       if ((e as { code?: string })?.code === 'cancelled' || mine.signal.aborted) return;

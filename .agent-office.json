@@ -1,0 +1,10 @@
+{
+  "team": [
+    { "id": "daily", "name": "Daily" },
+    { "id": "research", "name": "Research" },
+    { "id": "writer", "name": "Writer" },
+    { "id": "context", "name": "Context" }
+  ],
+  "containers": {},
+  "logs": []
+}

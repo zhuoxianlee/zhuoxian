@@ -1,0 +1,14 @@
+{
+  "name": "agent-office-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch-path=. --watch-path=../shared index.mjs",
+    "start": "node index.mjs",
+    "check": "node --check index.mjs && node --check ../shared/normalize.js && node --check ../scripts/setup-hooks.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
